@@ -4,6 +4,16 @@
   margin-top: 14px;
 }
 
+/* Cards that used to sit inside the old secondary grid need their own padding. */
+.weather-card,
+.dashboard-secondary-grid.dash-gap {
+  padding: 22px;
+}
+
+.dashboard-secondary-grid.dash-gap {
+  display: block;
+}
+
 .atmo {
   --a1: #0b6b57;
   --a2: #0e7490;
@@ -138,13 +148,17 @@
 }
 
 .atmo-link {
-  color: #fff;
+  color: var(--accent-2);
   font-weight: 700;
   font-size: 13px;
   display: inline-flex;
   align-items: center;
   gap: 6px;
   margin-top: 4px;
+}
+
+.atmo .atmo-link {
+  color: #fff;
 }
 
 /* Insight cards. */
