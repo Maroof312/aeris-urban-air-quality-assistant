@@ -31,6 +31,8 @@ import {
 } from "recharts";
 
 import { Pollutants } from "./pollutants";
+import { FamilyBoard } from "./family-board";
+import { SmogHorizon, visibilityCaption } from "./smog-horizon";
 import { LocationSearch, type LocationOption } from "./location-search";
 import { useAppLocation, type AppLocation } from "./location-context";
 
@@ -43,6 +45,7 @@ import {
   buildHours,
   formatHour,
 } from "@/lib/exposure/model";
+import { familyBoard } from "@/lib/insights/family";
 import {
   ADVICE_STATE_LABEL,
   adviceForBand,
@@ -192,6 +195,7 @@ export function DashboardClient() {
       air: dispersion(weather),
       outlook: aqi.stale ? null : outlook(aqi.forecast),
       best: hours ? bestWindow(hours, 1) : null,
+      family: familyBoard(hours),
       advice: band === null || aqi.stale ? [] : adviceForBand(band),
     };
   }, [aqi, weather]);
@@ -290,6 +294,7 @@ export function DashboardClient() {
       ) : aqi && insights ? (
         <>
           <section className={`atmo t${band}`} aria-label="Current air quality">
+            <SmogHorizon band={band} />
             <div className="atmo-particles" aria-hidden="true">
               {Array.from({ length: 8 + band * 5 }, (_, i) => (
                 <span
@@ -317,6 +322,7 @@ export function DashboardClient() {
                 </div>
                 <span className="atmo-cat">{aqi.category ?? "Unavailable"}</span>
                 <p className="atmo-line">{action}</p>
+                <p className="atmo-vis">{visibilityCaption(band)}</p>
               </div>
 
               <div className="atmo-side">
@@ -350,6 +356,8 @@ export function DashboardClient() {
               </div>
             </div>
           </section>
+
+          <FamilyBoard rows={insights.family} />
 
           {insights.advice.length > 0 && (
             <>

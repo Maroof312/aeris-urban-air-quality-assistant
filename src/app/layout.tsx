@@ -1,10 +1,10 @@
 import type { Metadata } from "next";
-import { Inter, Space_Grotesk } from "next/font/google";
+import { Bricolage_Grotesque, Figtree } from "next/font/google";
 import "./globals.css";
 import "./theme.css";
 import { AppShell } from "@/components/app-shell";
-const inter = Inter({ subsets: ["latin"], display: "swap" });
-const display = Space_Grotesk({
+const body = Figtree({ subsets: ["latin"], display: "swap" });
+const display = Bricolage_Grotesque({
   subsets: ["latin"],
   display: "swap",
   variable: "--font-display",
@@ -28,7 +28,7 @@ export default function RootLayout({
           }}
         />
       </head>
-      <body className={`${inter.className} ${display.variable}`}>
+      <body className={`${body.className} ${display.variable}`}>
         <AppShell>{children}</AppShell>
       </body>
     </html>

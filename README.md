@@ -43,6 +43,13 @@ The brief asks AERIS to explain the direct impact of a choice. The Air Clock doe
 - **Honest ranges.** Every saving is shown as a range of plus or minus 25%, and all factors are listed on the page as planning assumptions that have not been verified against measurements.
 - **Safety.** A forecast with any missing hour is rejected instead of filled in. Sensitive profiles (child, elder or asthma) use stricter go, limit and avoid thresholds. The page links to a table view of the same data and works by keyboard. AQI bands use patterns as well as colour.
 
+## Design and extra insights
+
+- **Smog Horizon**: the Today hero draws a skyline that fades into haze as the AQI band rises (far towers go first, then the middle, then the near ones), with a plain-words visibility line. It is decorative; the text carries the information.
+- **Family board**: one go / keep it short / better indoors sign for a working adult, school child, elder or asthma, and outdoor worker, using the same thresholds as the Air Clock (stricter for sensitive groups) and the cleanest allowed hour. It shows nothing when the forecast is missing or stale. Logic: `src/lib/insights/family.ts`.
+- **Indoor room by room**: entrance, kitchen, bedroom and living room playbooks, free steps first, each with a reason, a cost tag and a safety note where needed. No pollution numbers are claimed. Content and logic: `src/lib/insights/rooms.ts`.
+- **Look and feel**: a dusk-sky theme (dark and light), floating top navigation, Bricolage Grotesque and Figtree fonts. State is always shown with icons and words as well as colour, and motion respects `prefers-reduced-motion`.
+
 ## Data sources and attribution
 
 - **Open-Meteo Air Quality and Weather:** modelled estimates (CAMS), not station measurements. Its US AQI is used as supplied and is not recomputed. Attribution: "Weather and air data by Open-Meteo.com (CC BY 4.0)".

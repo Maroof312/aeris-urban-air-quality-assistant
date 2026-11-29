@@ -1,49 +1,49 @@
 /*
- * AERIS visual theme. Loaded after globals.css, so it restyles the whole site
- * (shell, cards, buttons, navigation) without touching page logic.
- * Direction: calm night-sky glass, with colour reserved for air quality.
+ * AERIS visual theme, loaded after globals.css so it restyles the whole site.
+ * Direction: a dusk sky. Deep ink-blue night, soft fog by day, and colour kept
+ * for what the air is doing (the skyline hero and the AQI bands).
  */
 :root {
-  --bg: #07120f;
-  --surface: rgba(16, 33, 31, 0.78);
-  --surface-2: rgba(40, 70, 66, 0.55);
-  --text: #f1faf6;
-  --muted: #9fb8b0;
-  --border: rgba(170, 255, 230, 0.11);
-  --accent: #2dd4a7;
-  --accent-2: #86f0d2;
-  --focus: #86f0d2;
+  --bg: #0c1120;
+  --surface: rgba(22, 29, 49, 0.82);
+  --surface-2: rgba(44, 56, 88, 0.55);
+  --text: #eef1f9;
+  --muted: #a1abc4;
+  --border: rgba(160, 180, 235, 0.14);
+  --accent: #8fb0ff;
+  --accent-2: #bcd0ff;
+  --focus: #bcd0ff;
+  --on-accent: #0c1120;
   --gauge-track: rgba(255, 255, 255, 0.1);
-  --font-head: var(--font-display), Inter, Arial, sans-serif;
+  --font-head: var(--font-display), "Figtree", Arial, sans-serif;
 }
 
 html.light {
-  --bg: #f4f1e8;
-  --surface: rgba(255, 255, 255, 0.82);
-  --surface-2: rgba(236, 231, 217, 0.9);
-  --text: #11231e;
-  --muted: #55696262;
-  --muted: #576b64;
-  --border: rgba(17, 35, 30, 0.12);
-  --accent: #0f766e;
-  --accent-2: #0d7a6f;
-  --focus: #0f766e;
-  --gauge-track: rgba(17, 35, 30, 0.12);
+  --bg: #edf0f6;
+  --surface: rgba(255, 255, 255, 0.86);
+  --surface-2: rgba(222, 229, 244, 0.9);
+  --text: #121a2e;
+  --muted: #55607a;
+  --border: rgba(18, 26, 46, 0.12);
+  --accent: #3556c7;
+  --accent-2: #2a47a8;
+  --focus: #2a47a8;
+  --on-accent: #ffffff;
+  --gauge-track: rgba(18, 26, 46, 0.12);
 }
 
 body {
   background:
-    radial-gradient(1100px 620px at 92% -8%, rgba(45, 212, 167, 0.17), transparent 60%),
-    radial-gradient(900px 560px at -8% 18%, rgba(56, 189, 248, 0.11), transparent 58%),
-    radial-gradient(800px 500px at 60% 110%, rgba(251, 191, 36, 0.07), transparent 60%),
+    radial-gradient(1000px 520px at 85% -10%, rgba(143, 176, 255, 0.16), transparent 62%),
+    radial-gradient(800px 460px at -5% 30%, rgba(244, 166, 120, 0.09), transparent 60%),
     var(--bg);
   background-attachment: fixed;
 }
 
 html.light body {
   background:
-    radial-gradient(1000px 600px at 95% -10%, rgba(13, 148, 136, 0.14), transparent 60%),
-    radial-gradient(800px 520px at -8% 20%, rgba(251, 191, 36, 0.16), transparent 58%),
+    radial-gradient(1000px 520px at 85% -10%, rgba(120, 150, 240, 0.2), transparent 62%),
+    radial-gradient(800px 460px at -5% 30%, rgba(255, 196, 150, 0.22), transparent 60%),
     var(--bg);
   background-attachment: fixed;
 }
@@ -52,66 +52,142 @@ h1,
 h2,
 h3,
 .page-title,
-.brand-text > div:first-child {
+.brand-name {
   font-family: var(--font-head);
 }
 
-/* Shell */
-.sidebar {
-  background: color-mix(in srgb, var(--bg) 70%, transparent);
-  backdrop-filter: blur(22px) saturate(140%);
-  -webkit-backdrop-filter: blur(22px) saturate(140%);
+/* Top navigation (replaces the old sidebar). */
+.sidebar,
+.topbar {
+  display: none;
+}
+
+.main {
+  margin-left: 0;
+  width: 100%;
+  min-width: 0;
+}
+
+.topnav {
+  position: sticky;
+  top: 10px;
+  z-index: 40;
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  width: min(1240px, calc(100% - 24px));
+  margin: 10px auto 0;
+  padding: 8px 10px 8px 14px;
+  border: 1px solid var(--border);
+  border-radius: 999px;
+  background: color-mix(in srgb, var(--bg) 66%, transparent);
+  backdrop-filter: blur(20px) saturate(150%);
+  -webkit-backdrop-filter: blur(20px) saturate(150%);
+  box-shadow: 0 18px 40px -26px rgba(0, 0, 0, 0.55);
+}
+
+.brand {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 0;
+  text-decoration: none;
+  color: var(--text);
 }
 
 .brand-mark {
-  background: linear-gradient(135deg, #2dd4a7, #38bdf8);
-  color: #04231b;
-  box-shadow: 0 8px 24px -8px rgba(45, 212, 167, 0.7);
+  width: 34px;
+  height: 34px;
+  border-radius: 50%;
+  display: grid;
+  place-items: center;
+  background: linear-gradient(135deg, #8fb0ff, #f4a678);
+  color: #0c1120;
 }
 
-.nav-item {
-  border-radius: 14px;
+.brand-text {
+  display: grid;
+  line-height: 1.1;
+}
+
+.brand-name {
+  font-weight: 800;
+  letter-spacing: 0.04em;
+}
+
+.brand-sub {
+  font-size: 11px;
+  color: var(--muted);
+}
+
+.top-links {
+  display: flex;
+  gap: 2px;
+  margin: 0 auto;
+  overflow-x: auto;
+  scrollbar-width: none;
+}
+
+.top-link {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  min-height: 40px;
+  padding: 0 14px;
+  border-radius: 999px;
+  color: var(--muted);
+  text-decoration: none;
+  font-size: 14px;
+  font-weight: 600;
+  white-space: nowrap;
   transition: background 0.15s ease, color 0.15s ease;
 }
 
-.nav-item.active {
-  background: linear-gradient(
-    90deg,
-    color-mix(in srgb, var(--accent) 22%, transparent),
-    transparent
-  );
-  box-shadow: inset 3px 0 0 var(--accent);
-  color: var(--accent-2);
+.top-link:hover {
+  background: var(--surface-2);
+  color: var(--text);
 }
 
-.topbar {
-  background: color-mix(in srgb, var(--bg) 62%, transparent);
-  backdrop-filter: blur(18px) saturate(140%);
-  -webkit-backdrop-filter: blur(18px) saturate(140%);
+.top-link.active {
+  background: var(--text);
+  color: var(--bg);
+}
+
+.theme-btn {
+  width: 42px;
+  padding: 0;
+  border-radius: 50%;
+  flex: 0 0 42px;
 }
 
 /* Surfaces */
+.content {
+  padding-top: 22px;
+}
+
 .card {
   background:
-    linear-gradient(180deg, rgba(255, 255, 255, 0.055), rgba(255, 255, 255, 0.015)),
+    linear-gradient(180deg, rgba(255, 255, 255, 0.05), rgba(255, 255, 255, 0.01)),
     var(--surface);
   backdrop-filter: blur(14px);
   -webkit-backdrop-filter: blur(14px);
-  border-radius: 22px;
-  box-shadow:
-    inset 0 1px 0 rgba(255, 255, 255, 0.07),
-    0 24px 50px -28px rgba(0, 0, 0, 0.55);
+  border-radius: 26px;
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.06);
 }
 
 html.light .card {
-  box-shadow:
-    inset 0 1px 0 rgba(255, 255, 255, 0.9),
-    0 18px 40px -28px rgba(17, 35, 30, 0.35);
+  box-shadow: 0 14px 34px -26px rgba(18, 26, 46, 0.35);
 }
 
 .assistant-panel,
 .location-gate-card {
-  background: color-mix(in srgb, var(--bg) 94%, #fff 6%);
+  background: color-mix(in srgb, var(--bg) 92%, #fff 8%);
+}
+
+.location-gate {
+  background:
+    radial-gradient(900px 500px at 50% 0%, rgba(143, 176, 255, 0.22), transparent 65%),
+    var(--bg);
 }
 
 .btn {
@@ -125,12 +201,12 @@ html.light .card {
 
 .btn-primary,
 .assistant-fab {
-  background: linear-gradient(135deg, #2dd4a7, #38bdf8);
-  color: #04231b;
+  background: var(--accent);
+  color: var(--on-accent);
 }
 
 .input {
-  border-radius: 14px;
+  border-radius: 16px;
 }
 
 .pill {
@@ -138,26 +214,27 @@ html.light .card {
 }
 
 .label {
-  letter-spacing: 0.14em;
+  letter-spacing: 0.06em;
   font-weight: 600;
 }
 
-.content {
-  animation: aeris-rise 0.4s ease both;
-}
-
-@keyframes aeris-rise {
-  from {
-    opacity: 0;
-    transform: translateY(8px);
-  }
-  to {
-    opacity: 1;
-    transform: none;
+@media (max-width: 860px) {
+  .brand-sub {
+    display: none;
   }
 }
 
 @media (max-width: 760px) {
+  .top-links {
+    display: none;
+  }
+
+  .topnav {
+    justify-content: space-between;
+    top: 6px;
+    margin-top: 6px;
+  }
+
   .main {
     padding-bottom: 92px;
   }
@@ -168,8 +245,8 @@ html.light .card {
     bottom: 10px;
     height: 64px;
     border: 1px solid var(--border);
-    border-radius: 22px;
-    background: color-mix(in srgb, var(--bg) 80%, transparent);
+    border-radius: 24px;
+    background: color-mix(in srgb, var(--bg) 82%, transparent);
     backdrop-filter: blur(20px) saturate(150%);
     -webkit-backdrop-filter: blur(20px) saturate(150%);
     box-shadow: 0 18px 40px -16px rgba(0, 0, 0, 0.6);
@@ -177,11 +254,5 @@ html.light .card {
 
   .assistant-fab {
     bottom: 92px;
-  }
-}
-
-@media (prefers-reduced-motion: reduce) {
-  .content {
-    animation: none;
   }
 }

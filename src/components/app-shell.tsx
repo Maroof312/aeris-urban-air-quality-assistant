@@ -16,13 +16,13 @@ import { useSyncExternalStore } from "react";
 import { AssistantFab } from "./assistant-fab";
 import { LocationProvider } from "./location-context";
 const nav = [
-  ["/", "Dashboard", Activity],
+  ["/", "Today", Activity],
   ["/clock", "Air Clock", Clock],
-  ["/explore", "Explore AQI", MapPinned],
-  ["/planner", "Daily Planner", ChartNoAxesCombined],
-  ["/indoor", "Indoor Air", House],
+  ["/planner", "Planner", ChartNoAxesCombined],
+  ["/indoor", "Indoor", House],
+  ["/explore", "Explore", MapPinned],
   ["/impact", "My Impact", Leaf],
-  ["/about", "About AERIS", Info],
+  ["/about", "About", Info],
 ] as const;
 function subscribeTheme(onChange: () => void) {
   const observer = new MutationObserver(onChange);
@@ -47,62 +47,42 @@ export function AppShell({ children }: { children: React.ReactNode }) {
         <a className="skip-link" href="#main-content">
           Skip to content
         </a>
-        <aside className="sidebar">
-          <div className="brand">
-            <div className="brand-mark">
-              <Activity size={21} />
-            </div>
-            <div className="brand-text">
-              <div className="font-bold tracking-wide">AERIS</div>
-              <div className="text-xs muted">Urban Air Intelligence</div>
-            </div>
-          </div>
-          <nav className="side-nav" aria-label="Primary">
+        <header className="topnav">
+          <Link href="/" className="brand" aria-label="AERIS home">
+            <span className="brand-mark">
+              <Activity size={20} aria-hidden="true" />
+            </span>
+            <span className="brand-text">
+              <span className="brand-name">AERIS</span>
+              <span className="brand-sub">Urban air intelligence</span>
+            </span>
+          </Link>
+          <nav className="top-links" aria-label="Primary">
             {nav.map(([href, label, Icon]) => (
               <Link
                 key={href}
                 href={href}
-                className={`nav-item ${path === href ? "active" : ""}`}
-                aria-label={label}
+                className={`top-link ${path === href ? "active" : ""}`}
                 aria-current={path === href ? "page" : undefined}
               >
-                <Icon size={18} />
-                <span className="nav-label">{label}</span>
+                <Icon size={16} aria-hidden="true" />
+                {label}
               </Link>
             ))}
           </nav>
-          <div className="sidebar-note">
-            <span className="status-dot" />
-            Live data first
-            <br />
-            <span>Modelled estimates are labelled</span>
-          </div>
-        </aside>
+          <button
+            className="btn theme-btn"
+            aria-label={light ? "Switch to dark theme" : "Switch to light theme"}
+            onClick={toggle}
+          >
+            {light ? <Moon size={17} /> : <Sun size={17} />}
+          </button>
+        </header>
         <main className="main" id="main-content" tabIndex={-1}>
-          <header className="topbar">
-            <div className="page-title">
-              {nav.find((x) => x[0] === path)?.[1] ?? "AERIS"}
-            </div>
-            <div className="top-actions">
-              <span className="hidden sm:inline text-xs muted">
-                No demo AQI
-              </span>
-              <button
-                className="btn"
-                aria-label="Toggle theme"
-                onClick={toggle}
-              >
-                {light ? <Moon size={17} /> : <Sun size={17} />}
-                <span className="hidden sm:inline">
-                  {light ? "Dark" : "Light"}
-                </span>
-              </button>
-            </div>
-          </header>
           {children}
           <nav className="mobile-nav" aria-label="Mobile navigation">
             {nav
-              .filter(([href]) => href !== "/about")
+              .filter(([href]) => href !== "/about" && href !== "/explore")
               .map(([href, label, Icon]) => (
                 <Link
                   key={href}
@@ -111,10 +91,8 @@ export function AppShell({ children }: { children: React.ReactNode }) {
                   className={path === href ? "active" : ""}
                   aria-current={path === href ? "page" : undefined}
                 >
-                  <Icon size={19} />
-                  <span>
-                    {label.replace("Daily ", "").replace(" AQI", "").replace("My ", "")}
-                  </span>
+                  <Icon size={19} aria-hidden="true" />
+                  <span>{label}</span>
                 </Link>
               ))}
           </nav>
