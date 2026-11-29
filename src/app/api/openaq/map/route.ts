@@ -282,12 +282,45 @@ export async function GET() {
         continue;
       }
 
+      /*
+       * At this point the runtime
+       * validation guarantees these
+       * values exist, but TypeScript
+       * still sees the original
+       * properties as optional.
+       *
+       * Copy them into explicitly
+       * narrowed local variables.
+       */
       const locationId =
         result.locationsId;
 
+      const pm25 =
+        result.value;
+
+      const latitude =
+        result.coordinates
+          ?.latitude;
+
+      const longitude =
+        result.coordinates
+          ?.longitude;
+
+      const measuredAt =
+        result.datetime
+          ?.utc;
+
       if (
-        locationId ===
-          undefined ||
+        locationId === undefined ||
+        pm25 === undefined ||
+        latitude === undefined ||
+        longitude === undefined ||
+        measuredAt === undefined
+      ) {
+        continue;
+      }
+
+      if (
         seenLocations.has(
           locationId,
         )
@@ -298,9 +331,6 @@ export async function GET() {
       seenLocations.add(
         locationId,
       );
-
-      const pm25 =
-        result.value;
 
       const {
         aqi,
@@ -315,13 +345,8 @@ export async function GET() {
           locationId,
         ),
 
-        lat:
-          result.coordinates!
-            .latitude!,
-
-        lon:
-          result.coordinates!
-            .longitude!,
+        lat: latitude,
+        lon: longitude,
 
         pm25,
 
@@ -329,9 +354,7 @@ export async function GET() {
 
         category,
 
-        measuredAt:
-          result.datetime!
-            .utc!,
+        measuredAt,
       });
     }
 
