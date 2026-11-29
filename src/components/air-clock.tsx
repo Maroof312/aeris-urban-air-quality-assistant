@@ -36,9 +36,9 @@ type Status = "loading" | "ready" | "unavailable" | "error";
 const SWAP_IDS: SwapId[] = ["shift", "close", "purifier", "mask"];
 
 const VERDICT_TEXT: Record<Verdict, { icon: string; text: string }> = {
-  go: { icon: "\u2713", text: "Fine to go" },
+  go: { icon: "✓", text: "Fine to go" },
   limit: { icon: "!", text: "Keep it short" },
-  avoid: { icon: "\u2715", text: "Avoid if you can" },
+  avoid: { icon: "✕", text: "Avoid if you can" },
 };
 
 /* Whether a block covers this clock hour (blocks may wrap past midnight). */
@@ -113,10 +113,9 @@ export function AirClock() {
         .map((x) => x.i),
     );
     const flex = shown[flexIndex];
-    const flexMean = flex
-      ? hours
-          .filter((h) => covers(flex, h.clock))
-          .reduce((sum, h, _, arr) => sum + h.aqi / arr.length, 0)
+    const flexHours = flex ? hours.filter((h) => covers(flex, h.clock)) : [];
+    const flexMean = flexHours.length
+      ? flexHours.reduce((sum, h) => sum + h.aqi, 0) / flexHours.length
       : 0;
     const dirtiest = hours.reduce((a, b) => (b.aqi > a.aqi ? b : a));
     return {
@@ -187,14 +186,12 @@ export function AirClock() {
   return (
     <div className="content">
       <section className="clock-head">
-        <div>
-          <div className="label">Air Clock</div>
-          <h1 className="clock-h1">Your next 24 hours in {location.name}</h1>
-          <p className="muted clock-sub">
-            Tap any hour to move your outing there and watch what it does to the
-            day\u2019s exposure.
-          </p>
-        </div>
+        <div className="label">Air Clock</div>
+        <h1 className="clock-h1">Your next 24 hours in {location.name}</h1>
+        <p className="muted clock-sub">
+          Tap any hour to move your outing there and watch what it does to the
+          day’s exposure.
+        </p>
       </section>
 
       <div
@@ -219,7 +216,7 @@ export function AirClock() {
 
       {status === "loading" && (
         <div className="dashboard-skeleton" role="status">
-          Reading the local forecast\u2026
+          Reading the local forecast…
         </div>
       )}
 
@@ -234,12 +231,12 @@ export function AirClock() {
       )}
 
       {status === "unavailable" && (
-        <div className="card clock-pad" role="status">
+        <div className="card clock-pad clock-gap" role="status">
           <h2 className="clock-h2">No full 24-hour forecast here</h2>
           <p className="muted">
-            This location\u2019s data source does not provide 24 complete
-            forecast hours, so AERIS will not guess them. Try another place or
-            check the Dashboard for the current reading.
+            This location’s data source does not provide 24 complete forecast
+            hours, so AERIS will not guess them. Try another place or check the
+            Dashboard for the current reading.
           </p>
         </div>
       )}
@@ -248,8 +245,8 @@ export function AirClock() {
         <>
           {stale && (
             <div className="stale-notice clock-gap" role="status">
-              The underlying reading is more than 3 hours old. Treat these
-              hours with extra caution.
+              The underlying reading is more than 3 hours old. Treat these hours
+              with extra caution.
             </div>
           )}
 
@@ -269,17 +266,21 @@ export function AirClock() {
                 const isBest =
                   model.best !== null &&
                   model.flex !== undefined &&
-                  covers({ ...model.flex, startHour: model.best.startClock }, h.clock);
+                  covers(
+                    { ...model.flex, startHour: model.best.startClock },
+                    h.clock,
+                  );
                 const isFlex = Boolean(
                   block && model.flex && block.id === model.flex.id,
                 );
+                const isPeak = model.peak.has(i);
                 return (
                   <li key={h.clock}>
                     <button
                       type="button"
-                      className={`clock-cell band-${band} ${block ? "has-block" : ""} ${isBest ? "is-best" : ""} ${model.peak.has(i) ? "is-peak" : ""}`}
+                      className={`clock-cell band-${band} ${block ? "has-block" : ""} ${isBest ? "is-best" : ""} ${isPeak ? "is-peak" : ""}`}
                       aria-pressed={isFlex}
-                      aria-label={`${formatHour(h.clock)}: AQI ${h.aqi}, ${BAND_NAMES[band]}${block ? `, ${block.label}` : ""}${model.peak.has(i) ? ", one of the dirtiest hours" : ""}${isBest ? ", cleanest time to be out" : ""}. Press to move your ${model.flex?.label ?? "outing"} here.`}
+                      aria-label={`${formatHour(h.clock)}: AQI ${h.aqi}, ${BAND_NAMES[band]}${block ? `, ${block.label}` : ""}${isPeak ? ", one of the dirtiest hours" : ""}${isBest ? ", cleanest time to be out" : ""}. Press to move your ${model.flex?.label ?? "outing"} here.`}
                       onClick={() => placeOuting(h.clock)}
                     >
                       <span className="cell-hour">
@@ -325,10 +326,7 @@ export function AirClock() {
                     <div>
                       <strong>{b.label}</strong>
                       <span className="muted">
-                        {" "}
-                        {formatHour(b.startHour)}\u2013
-                        {formatHour(b.startHour + b.hours)} \u00b7 AQI about{" "}
-                        {Math.round(avg)}
+                        {` ${formatHour(b.startHour)}–${formatHour(b.startHour + b.hours)} · AQI about ${Math.round(avg)}`}
                       </span>
                     </div>
                     <span className={`verdict ${v}`}>
@@ -388,10 +386,10 @@ export function AirClock() {
 
             <div className="clock-total" aria-live="polite">
               <div className="clock-total-number">
-                {model.total.pct > 0 ? `\u2212${formatRange(model.total)}` : "0%"}
+                {model.total.pct > 0 ? `−${formatRange(model.total)}` : "0%"}
               </div>
               <div>
-                <strong>of today\u2019s modelled exposure</strong>
+                <strong>of today’s modelled exposure</strong>
                 <div
                   className="clock-bar"
                   role="img"
@@ -420,7 +418,7 @@ export function AirClock() {
                       <span className="muted"> {SWAP_INFO[id].detail}</span>
                     </span>
                     <span className="pill">
-                      alone: \u2212{formatRange(model.singles[id])}
+                      {`alone: −${formatRange(model.singles[id])}`}
                     </span>
                   </label>
                 </li>
@@ -431,10 +429,10 @@ export function AirClock() {
           <section className="card clock-pad clock-gap">
             <h2 className="clock-h2">How these numbers are made</h2>
             <p className="muted">
-              Exposure index = AQI \u00d7 breathing rate for each hour, summed
-              over 24 hours. Indoors, the AQI is scaled by how much outdoor air
-              gets in. It is a relative index, not micrograms, cigarettes or a
-              health outcome. Every saving carries a \u00b1
+              Exposure index = AQI × breathing rate for each hour, summed over
+              24 hours. Indoors, the AQI is scaled by how much outdoor air gets
+              in. It is a relative index, not micrograms, cigarettes or a health
+              outcome. Every saving carries a ±
               {Math.round(ASSUMPTIONS.uncertainty * 100)}% range.
             </p>
             <ul className="clock-assumptions">
@@ -462,7 +460,7 @@ export function AirClock() {
             <p className="muted clock-fine">
               <Clock size={13} aria-hidden="true" /> These are planning
               assumptions. Education only, not medical advice. If anyone has
-              trouble breathing, follow your doctor\u2019s advice or seek urgent
+              trouble breathing, follow your doctor’s advice or seek urgent
               care. Air data by Open-Meteo.com (CC BY 4.0).
             </p>
           </section>

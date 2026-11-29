@@ -4,6 +4,7 @@ import { usePathname } from "next/navigation";
 import {
   Activity,
   ChartNoAxesCombined,
+  Clock,
   House,
   Info,
   Leaf,
@@ -16,6 +17,7 @@ import { AssistantFab } from "./assistant-fab";
 import { LocationProvider } from "./location-context";
 const nav = [
   ["/", "Dashboard", Activity],
+  ["/clock", "Air Clock", Clock],
   ["/explore", "Explore AQI", MapPinned],
   ["/planner", "Daily Planner", ChartNoAxesCombined],
   ["/indoor", "Indoor Air", House],
@@ -99,17 +101,22 @@ export function AppShell({ children }: { children: React.ReactNode }) {
           </header>
           {children}
           <nav className="mobile-nav" aria-label="Mobile navigation">
-            {nav.slice(0, 5).map(([href, label, Icon]) => (
-              <Link
-                key={href}
-                href={href}
-                className={path === href ? "active" : ""}
-                aria-current={path === href ? "page" : undefined}
-              >
-                <Icon size={19} />
-                <span>{label.replace("Daily ", "")}</span>
-              </Link>
-            ))}
+            {nav
+              .filter(([href]) => href !== "/about")
+              .map(([href, label, Icon]) => (
+                <Link
+                  key={href}
+                  href={href}
+                  style={{ minWidth: 0, padding: "8px 3px", flex: 1 }}
+                  className={path === href ? "active" : ""}
+                  aria-current={path === href ? "page" : undefined}
+                >
+                  <Icon size={19} />
+                  <span>
+                    {label.replace("Daily ", "").replace(" AQI", "").replace("My ", "")}
+                  </span>
+                </Link>
+              ))}
           </nav>
           <AssistantFab />
         </main>
