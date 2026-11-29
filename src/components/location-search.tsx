@@ -35,7 +35,7 @@ export function LocationSearch({ onSelect }: LocationSearchProps) {
 
       try {
         const response = await fetch(
-          `/api/geocode?name=${encodeURIComponent(query)}`,
+          `/api/geocode?q=${encodeURIComponent(query)}`,
         );
 
         if (!response.ok) {
