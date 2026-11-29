@@ -23,8 +23,10 @@ const aqiByClock = [
 const hours: Hour[] = aqiByClock.map((aqi, clock) => ({ clock, aqi }));
 const adult = PROFILES[0].blocks;
 
+type Point = { time: string; usAqi: number | null };
+
 describe("buildHours", () => {
-  const forecast = (n: number, start = 14) =>
+  const forecast = (n: number, start = 14): Point[] =>
     Array.from({ length: n }, (_, i) => ({
       time: `2026-11-29T${String((start + i) % 24).padStart(2, "0")}:00`,
       usAqi: 100,
