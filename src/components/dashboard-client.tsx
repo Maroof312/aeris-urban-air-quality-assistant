@@ -1,13 +1,23 @@
 "use client";
 
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import type { CSSProperties } from "react";
+import Link from "next/link";
 
 import {
   AlertTriangle,
-  RefreshCw,
-  Wind,
+  ArrowRight,
+  Check,
+  Clock,
+  CloudFog,
+  Flame,
   HeartPulse,
   MapPin,
+  Minus,
+  RefreshCw,
+  TrendingDown,
+  TrendingUp,
+  Wind,
 } from "lucide-react";
 
 import {
@@ -20,7 +30,6 @@ import {
   ReferenceLine,
 } from "recharts";
 
-import { AqiGauge } from "./aqi-gauge";
 import { Pollutants } from "./pollutants";
 import { LocationSearch, type LocationOption } from "./location-search";
 import { useAppLocation, type AppLocation } from "./location-context";
@@ -28,6 +37,22 @@ import { useAppLocation, type AppLocation } from "./location-context";
 import type { AQIStandard, NormalizedAQI, WeatherData } from "@/lib/types";
 
 import { categoryMeaning, exerciseDiscouraged } from "@/lib/aqi/us-epa";
+import {
+  bandIndex,
+  bestWindow,
+  buildHours,
+  formatHour,
+} from "@/lib/exposure/model";
+import {
+  ADVICE_STATE_LABEL,
+  adviceForBand,
+  cpcbBandIndex,
+  dispersion,
+  dominantPollutant,
+  outlook,
+} from "@/lib/insights/dashboard";
+
+import "./dashboard.css";
 
 type DashboardAQI = NormalizedAQI & {
   trend?: Array<{ time: string; aqi: number | null }>;
@@ -42,13 +67,9 @@ export function DashboardClient() {
   const latestRequest = useRef(0);
 
   const [standard, setStandard] = useState<AQIStandard>("us-epa");
-
   const [aqi, setAqi] = useState<DashboardAQI | null>(null);
-
   const [weather, setWeather] = useState<WeatherData | null>(null);
-
   const [error, setError] = useState("");
-
   const [loading, setLoading] = useState(true);
 
   const load = useCallback(async () => {
@@ -134,13 +155,7 @@ export function DashboardClient() {
       return "This reading is older than 3 hours. Re-check before making outdoor plans.";
     }
 
-    /*
-     * CPCB and US EPA categories
-     * are not necessarily the same
-     * strings. The EPA helper must
-     * therefore only receive a
-     * non-null category.
-     */
+    /* The EPA helper must only receive a non-null EPA category. */
     if (aqi.standard === "us-epa" && aqi.category) {
       if (exerciseDiscouraged(aqi.category)) {
         return "Limit strenuous outdoor activity and reduce unnecessary exposure.";
@@ -158,6 +173,29 @@ export function DashboardClient() {
     return "Air quality is currently in a lower-risk range on the selected AQI standard.";
   }, [aqi]);
 
+  /*
+   * Insights are plain rules over data already on screen. Stale readings are
+   * never used for "good time to go out" advice.
+   */
+  const insights = useMemo(() => {
+    if (!aqi) return null;
+    const band =
+      aqi.value === null
+        ? null
+        : aqi.standard === "cpcb"
+          ? cpcbBandIndex(aqi.value)
+          : bandIndex(aqi.value);
+    const hours = aqi.stale ? null : buildHours(aqi.forecast);
+    return {
+      band,
+      culprit: dominantPollutant(aqi.pollutants),
+      air: dispersion(weather),
+      outlook: aqi.stale ? null : outlook(aqi.forecast),
+      best: hours ? bestWindow(hours, 1) : null,
+      advice: band === null || aqi.stale ? [] : adviceForBand(band),
+    };
+  }, [aqi, weather]);
+
   function chooseLocation(choice: LocationOption) {
     setSelected({
       name: choice.name,
@@ -166,12 +204,7 @@ export function DashboardClient() {
     });
   }
 
-  /*
-   * The Dashboard requires
-   * browser location. We do not
-   * silently substitute another
-   * location.
-   */
+  /* The Dashboard requires browser location; no silent substitute. */
   if (!location) {
     return (
       <div className="content dashboard-content">
@@ -192,6 +225,8 @@ export function DashboardClient() {
 
   /* Nulls are kept so each point stays on its own hour; the chart shows gaps. */
   const trend = aqi?.trend ?? [];
+  const band = insights?.band ?? 0;
+  const scale = aqi?.standard === "cpcb" ? "India CPCB AQI" : "US AQI";
 
   return (
     <div className="content dashboard-content">
@@ -203,16 +238,9 @@ export function DashboardClient() {
 
           <div className="location-title">
             <MapPin size={19} />
-
             <h1>{location.name}</h1>
           </div>
 
-          <p className="muted">
-            Live AQI context for{" "}
-            {selected
-              ? "the place you picked."
-              : "your current browser location."}
-          </p>
           {selected && (
             <button
               type="button"
@@ -232,7 +260,6 @@ export function DashboardClient() {
             onChange={(event) => setStandard(event.target.value as AQIStandard)}
           >
             <option value="us-epa">US EPA AQI</option>
-
             <option value="cpcb">CPCB AQI</option>
           </select>
 
@@ -252,7 +279,6 @@ export function DashboardClient() {
       {error && (
         <div className="card error-card" role="alert">
           <AlertTriangle size={18} />
-
           {error}
         </div>
       )}
@@ -261,26 +287,190 @@ export function DashboardClient() {
         <div className="dashboard-skeleton" role="status">
           Loading live air-quality context…
         </div>
-      ) : aqi ? (
+      ) : aqi && insights ? (
         <>
-          <div className="dashboard-primary-grid">
-            <section className="card hero-card">
-              <AqiGauge
-                value={aqi.value}
-                category={aqi.category}
-                standard={aqi.standard}
-                source={aqi.source}
-                measuredAt={aqi.measuredAt}
-                stale={aqi.stale}
-              />
+          <section className={`atmo t${band}`} aria-label="Current air quality">
+            <div className="atmo-particles" aria-hidden="true">
+              {Array.from({ length: 8 + band * 5 }, (_, i) => (
+                <span
+                  key={i}
+                  style={
+                    {
+                      "--x": `${(i * 37) % 100}%`,
+                      "--s": `${4 + ((i * 7) % 10)}px`,
+                      "--d": `${12 + ((i * 5) % 14)}s`,
+                      "--l": `-${(i * 3) % 12}s`,
+                    } as CSSProperties
+                  }
+                />
+              ))}
+            </div>
 
-              <div className="action-box">
-                <div className="label">WHAT MATTERS NOW</div>
-
-                <p>{action}</p>
+            <div className="atmo-body">
+              <div>
+                <div className="atmo-kicker">Right now · {scale}</div>
+                <div
+                  className="atmo-number"
+                  aria-label={`AQI ${aqi.value ?? "unavailable"}`}
+                >
+                  {aqi.value ?? "—"}
+                </div>
+                <span className="atmo-cat">{aqi.category ?? "Unavailable"}</span>
+                <p className="atmo-line">{action}</p>
               </div>
+
+              <div className="atmo-side">
+                {aqi.stale && (
+                  <div className="atmo-fact" role="status">
+                    <span>Heads up</span>
+                    <strong>Reading is over 3 hours old</strong>
+                  </div>
+                )}
+                <div className="atmo-fact">
+                  <span>Source</span>
+                  <strong>
+                    {aqi.source === "open-meteo"
+                      ? "Modelled estimate"
+                      : (aqi.stationName ?? "Measured station")}
+                  </strong>
+                </div>
+                {insights.best && (
+                  <div className="atmo-fact">
+                    <span>Cleanest hour in the next 24h</span>
+                    <strong>
+                      {formatHour(insights.best.startClock)} · US AQI about{" "}
+                      {Math.round(insights.best.mean)}
+                    </strong>
+                    <br />
+                    <Link href="/clock" className="atmo-link">
+                      Plan my day <ArrowRight size={14} aria-hidden="true" />
+                    </Link>
+                  </div>
+                )}
+              </div>
+            </div>
+          </section>
+
+          {insights.advice.length > 0 && (
+            <>
+              <h2 className="label dash-section-title">What to do right now</h2>
+              <div className="advice-grid">
+                {insights.advice.map((a) => (
+                  <div className={`advice ${a.state}`} key={a.key}>
+                    <span className="advice-state">
+                      {a.state === "ok" ? (
+                        <Check size={13} aria-hidden="true" />
+                      ) : (
+                        <AlertTriangle size={13} aria-hidden="true" />
+                      )}
+                      {ADVICE_STATE_LABEL[a.state]}
+                    </span>
+                    <strong>{a.title}</strong>
+                    <p>{a.text}</p>
+                  </div>
+                ))}
+              </div>
+            </>
+          )}
+
+          <h2 className="label dash-section-title">Insights</h2>
+          <div className="ins-grid">
+            <section className="card ins-card">
+              <span className="ins-icon">
+                <Flame size={18} aria-hidden="true" />
+              </span>
+              <div className="label">Main culprit</div>
+              {insights.culprit ? (
+                <>
+                  <h3>{insights.culprit.label}</h3>
+                  <p>
+                    {insights.culprit.ratio >= 1
+                      ? `About ${insights.culprit.ratio.toFixed(1)}× the WHO 24-hour guideline (${Math.round(insights.culprit.value)} vs ${insights.culprit.guideline} µg/m³).`
+                      : `Highest of the tracked pollutants, but within the WHO guideline (${Math.round(insights.culprit.value)} vs ${insights.culprit.guideline} µg/m³).`}
+                  </p>
+                  <p className="fine">
+                    Compares the current reading with WHO 2021 guideline values.
+                  </p>
+                </>
+              ) : (
+                <p>No pollutant concentrations are available to compare.</p>
+              )}
             </section>
 
+            <section className="card ins-card">
+              <span className="ins-icon">
+                <CloudFog size={18} aria-hidden="true" />
+              </span>
+              <div className="label">Weather effect</div>
+              {insights.air ? (
+                <>
+                  <h3>{insights.air.title}</h3>
+                  <p>{insights.air.text}</p>
+                </>
+              ) : (
+                <p>Wind data is unavailable right now.</p>
+              )}
+            </section>
+
+            <section className="card ins-card">
+              <span className="ins-icon">
+                {insights.outlook?.direction === "worse" ? (
+                  <TrendingUp size={18} aria-hidden="true" />
+                ) : insights.outlook?.direction === "better" ? (
+                  <TrendingDown size={18} aria-hidden="true" />
+                ) : (
+                  <Minus size={18} aria-hidden="true" />
+                )}
+              </span>
+              <div className="label">Next 6 hours</div>
+              {insights.outlook ? (
+                <>
+                  <h3>
+                    {insights.outlook.direction === "worse"
+                      ? "Getting worse"
+                      : insights.outlook.direction === "better"
+                        ? "Getting better"
+                        : "About the same"}
+                  </h3>
+                  <p>
+                    {`Modelled US AQI averages about ${Math.round(insights.outlook.next6)}, compared with ${Math.round(insights.outlook.now)} now.`}
+                  </p>
+                </>
+              ) : (
+                <p>
+                  No reliable short-term forecast for this reading, so AERIS will
+                  not guess.
+                </p>
+              )}
+            </section>
+
+            <section className="card ins-card">
+              <span className="ins-icon">
+                <Clock size={18} aria-hidden="true" />
+              </span>
+              <div className="label">Best time outside</div>
+              {insights.best ? (
+                <>
+                  <h3>Around {formatHour(insights.best.startClock)}</h3>
+                  <p>
+                    The cleanest daytime hour of the next 24, at US AQI about{" "}
+                    {Math.round(insights.best.mean)}.
+                  </p>
+                  <Link href="/clock" className="atmo-link">
+                    Open the Air Clock{" "}
+                    <ArrowRight size={14} aria-hidden="true" />
+                  </Link>
+                </>
+              ) : (
+                <p>
+                  A cleaner hour can only be suggested from a fresh, complete
+                  forecast.
+                </p>
+              )}
+            </section>
+          </div>
+
+          <div className="dashboard-primary-grid">
             <section className="card meaning-card">
               <div className="label">HEALTH MEANING</div>
 
@@ -293,50 +483,6 @@ export function DashboardClient() {
                     ? "CPCB category calculated by AERIS from available hourly model data."
                     : "AQI category is currently unavailable."}
               </p>
-
-              <div className="mini-facts">
-                <div>
-                  <span>Source</span>
-
-                  <strong>
-                    {aqi.source === "open-meteo" ? "Model" : "Station"}
-                  </strong>
-                </div>
-
-                <div>
-                  <span>Freshness</span>
-
-                  <strong>{aqi.stale ? "Stale" : "Fresh"}</strong>
-                </div>
-
-                <div>
-                  <span>Standard</span>
-
-                  <strong>{aqi.standard === "us-epa" ? "EPA" : "CPCB"}</strong>
-                </div>
-              </div>
-            </section>
-          </div>
-
-          <div className="dashboard-secondary-grid">
-            <section className="card">
-              <div className="section-head">
-                <div>
-                  <div className="label">POLLUTION DRIVERS</div>
-
-                  <h2>What is driving the AQI?</h2>
-                </div>
-
-                <span className="pill">
-                  {aqi.source === "open-meteo"
-                    ? "Modelled estimate"
-                    : "Measured station"}
-                </span>
-              </div>
-
-              <div className="mt-4">
-                <Pollutants data={aqi.pollutants} />
-              </div>
             </section>
 
             <section className="card weather-card">
@@ -351,21 +497,18 @@ export function DashboardClient() {
                       : `${weather.temperatureC}°C`
                   }
                 />
-
                 <WeatherFact
                   label="Humidity"
                   value={
                     weather?.humidity == null ? "—" : `${weather.humidity}%`
                   }
                 />
-
                 <WeatherFact
                   label="Wind"
                   value={
                     weather?.windKph == null ? "—" : `${weather.windKph} km/h`
                   }
                 />
-
                 <WeatherFact
                   label="Rain"
                   value={
@@ -384,11 +527,31 @@ export function DashboardClient() {
             </section>
           </div>
 
-          <section className="card trend-card">
+          <section className="card dashboard-secondary-grid dash-gap">
+            <div>
+              <div className="section-head">
+                <div>
+                  <div className="label">POLLUTION DRIVERS</div>
+                  <h2>What is driving the AQI?</h2>
+                </div>
+
+                <span className="pill">
+                  {aqi.source === "open-meteo"
+                    ? "Modelled estimate"
+                    : "Measured station"}
+                </span>
+              </div>
+
+              <div className="mt-4">
+                <Pollutants data={aqi.pollutants} />
+              </div>
+            </div>
+          </section>
+
+          <section className="card trend-card dash-gap">
             <div className="section-head">
               <div>
                 <div className="label">NEXT 48 HOURS</div>
-
                 <h2>Pollution trend</h2>
               </div>
 
@@ -412,25 +575,20 @@ export function DashboardClient() {
                       }
                       minTickGap={30}
                     />
-
                     <YAxis width={35} />
-
                     <Tooltip
                       labelFormatter={(value) =>
                         new Date(String(value)).toLocaleString()
                       }
                     />
-
                     <ReferenceLine y={100} strokeDasharray="4 4" />
-
                     <ReferenceLine y={150} strokeDasharray="4 4" />
-
                     <Area
                       type="monotone"
                       dataKey="aqi"
                       stroke="var(--accent)"
                       fill="var(--accent)"
-                      fillOpacity={0.12}
+                      fillOpacity={0.18}
                     />
                   </AreaChart>
                 </ResponsiveContainer>

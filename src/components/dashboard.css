@@ -1,0 +1,287 @@
+/* Dashboard: atmosphere hero, insight cards and advice chips. */
+
+.dash-gap {
+  margin-top: 14px;
+}
+
+.atmo {
+  --a1: #0b6b57;
+  --a2: #0e7490;
+  position: relative;
+  isolation: isolate;
+  overflow: hidden;
+  border-radius: 30px;
+  padding: 34px 38px;
+  margin-top: 14px;
+  color: #fff;
+  background:
+    radial-gradient(900px 420px at 92% -25%, rgba(255, 255, 255, 0.24), transparent 60%),
+    linear-gradient(135deg, var(--a1), var(--a2));
+  box-shadow: 0 40px 90px -40px var(--a2);
+}
+
+.atmo::before {
+  content: "";
+  position: absolute;
+  inset: 0;
+  background: rgba(0, 0, 0, 0.2);
+  z-index: -1;
+}
+
+.atmo.t0 { --a1: #0b6b57; --a2: #0e7490; }
+.atmo.t1 { --a1: #4d7c0f; --a2: #a16207; }
+.atmo.t2 { --a1: #b45309; --a2: #9a3412; }
+.atmo.t3 { --a1: #b91c1c; --a2: #7c2d12; }
+.atmo.t4 { --a1: #7e22ce; --a2: #831843; }
+.atmo.t5 { --a1: #7f1d1d; --a2: #1c1917; }
+
+.atmo-particles {
+  position: absolute;
+  inset: 0;
+  z-index: -1;
+  pointer-events: none;
+}
+
+.atmo-particles span {
+  position: absolute;
+  bottom: -24px;
+  left: var(--x);
+  width: var(--s);
+  height: var(--s);
+  border-radius: 50%;
+  background: rgba(255, 255, 255, 0.38);
+  filter: blur(1.5px);
+  animation: atmo-rise var(--d) linear var(--l) infinite;
+}
+
+@keyframes atmo-rise {
+  0% {
+    transform: translate(0, 0);
+    opacity: 0;
+  }
+  15% {
+    opacity: 0.55;
+  }
+  100% {
+    transform: translate(28px, -460px);
+    opacity: 0;
+  }
+}
+
+.atmo-body {
+  display: grid;
+  grid-template-columns: minmax(0, 1.3fr) minmax(260px, 0.7fr);
+  gap: 32px;
+  align-items: end;
+}
+
+.atmo-kicker {
+  font-size: 12px;
+  letter-spacing: 0.16em;
+  text-transform: uppercase;
+  opacity: 0.85;
+}
+
+.atmo-number {
+  font-family: var(--font-head);
+  font-size: clamp(96px, 16vw, 184px);
+  line-height: 0.88;
+  font-weight: 700;
+  letter-spacing: -0.06em;
+  font-variant-numeric: tabular-nums;
+  text-shadow: 0 8px 40px rgba(0, 0, 0, 0.28);
+  margin-top: 8px;
+}
+
+.atmo-cat {
+  display: inline-block;
+  margin-top: 12px;
+  padding: 6px 14px;
+  border-radius: 999px;
+  background: rgba(255, 255, 255, 0.18);
+  border: 1px solid rgba(255, 255, 255, 0.3);
+  font-weight: 700;
+  font-size: 15px;
+}
+
+.atmo-line {
+  margin: 16px 0 0;
+  max-width: 52ch;
+  font-size: 17px;
+  line-height: 1.55;
+}
+
+.atmo-side {
+  display: grid;
+  gap: 10px;
+}
+
+.atmo-fact {
+  background: rgba(0, 0, 0, 0.22);
+  border: 1px solid rgba(255, 255, 255, 0.18);
+  border-radius: 16px;
+  padding: 12px 14px;
+  font-size: 13px;
+  line-height: 1.45;
+}
+
+.atmo-fact span {
+  display: block;
+  font-size: 11px;
+  letter-spacing: 0.1em;
+  text-transform: uppercase;
+  opacity: 0.8;
+}
+
+.atmo-fact strong {
+  font-size: 16px;
+}
+
+.atmo-link {
+  color: #fff;
+  font-weight: 700;
+  font-size: 13px;
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  margin-top: 4px;
+}
+
+/* Insight cards. */
+.ins-grid {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 12px;
+  margin-top: 14px;
+}
+
+.ins-card {
+  padding: 18px;
+  display: grid;
+  gap: 6px;
+  align-content: start;
+}
+
+.ins-icon {
+  width: 36px;
+  height: 36px;
+  border-radius: 12px;
+  display: grid;
+  place-items: center;
+  background: color-mix(in srgb, var(--accent) 16%, transparent);
+  color: var(--accent-2);
+}
+
+.ins-card h3 {
+  margin: 6px 0 0;
+  font-size: 20px;
+  line-height: 1.15;
+}
+
+.ins-card p {
+  margin: 0;
+  font-size: 13px;
+  line-height: 1.55;
+  color: var(--muted);
+}
+
+.ins-card .fine {
+  font-size: 11px;
+  opacity: 0.85;
+}
+
+/* Advice chips: state is shown by icon and words, not colour alone. */
+.advice-grid {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 10px;
+  margin-top: 14px;
+}
+
+.advice {
+  border: 1px solid var(--border);
+  border-radius: 18px;
+  padding: 14px 16px;
+  background: color-mix(in srgb, var(--surface) 80%, transparent);
+  display: grid;
+  gap: 4px;
+}
+
+.advice-state {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 11px;
+  font-weight: 800;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+}
+
+.advice.ok .advice-state {
+  color: var(--accent-2);
+}
+
+.advice.care {
+  border-color: rgba(245, 158, 11, 0.5);
+}
+
+.advice.care .advice-state {
+  color: #f59e0b;
+}
+
+.advice.act {
+  border-color: rgba(239, 68, 68, 0.55);
+  box-shadow: inset 4px 0 0 #ef4444;
+}
+
+.advice.act .advice-state {
+  color: #f87171;
+}
+
+.advice strong {
+  font-size: 15px;
+}
+
+.advice p {
+  margin: 0;
+  font-size: 12.5px;
+  line-height: 1.5;
+  color: var(--muted);
+}
+
+.dash-section-title {
+  margin: 26px 0 0;
+  font-size: 13px;
+}
+
+@media (max-width: 1100px) {
+  .ins-grid,
+  .advice-grid {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
+
+@media (max-width: 860px) {
+  .atmo-body {
+    grid-template-columns: 1fr;
+    align-items: start;
+  }
+}
+
+@media (max-width: 560px) {
+  .atmo {
+    padding: 24px 20px;
+    border-radius: 24px;
+  }
+
+  .ins-grid,
+  .advice-grid {
+    grid-template-columns: 1fr;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .atmo-particles {
+    display: none;
+  }
+}

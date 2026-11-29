@@ -1,8 +1,14 @@
 import type { Metadata } from "next";
-import { Inter } from "next/font/google";
+import { Inter, Space_Grotesk } from "next/font/google";
 import "./globals.css";
+import "./theme.css";
 import { AppShell } from "@/components/app-shell";
 const inter = Inter({ subsets: ["latin"], display: "swap" });
+const display = Space_Grotesk({
+  subsets: ["latin"],
+  display: "swap",
+  variable: "--font-display",
+});
 export const metadata: Metadata = {
   title: "AERIS — Urban Air Intelligence",
   description:
@@ -22,7 +28,7 @@ export default function RootLayout({
           }}
         />
       </head>
-      <body className={inter.className}>
+      <body className={`${inter.className} ${display.variable}`}>
         <AppShell>{children}</AppShell>
       </body>
     </html>
