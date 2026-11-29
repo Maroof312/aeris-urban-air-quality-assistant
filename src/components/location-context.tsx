@@ -33,10 +33,7 @@ const Ctx = createContext<LocationContextValue>({
   requestLocation: () => {},
 });
 
-async function reverseGeocode(
-  lat: number,
-  lon: number,
-): Promise<string> {
+async function reverseGeocode(lat: number, lon: number): Promise<string> {
   try {
     const response = await fetch(
       `/api/reverse-geocode?lat=${encodeURIComponent(lat)}&lon=${encodeURIComponent(lon)}`,
@@ -49,22 +46,14 @@ async function reverseGeocode(
     const data = await response.json();
 
     return (
-      data.name ||
-      data.city ||
-      data.town ||
-      data.village ||
-      "Current location"
+      data.name || data.city || data.town || data.village || "Current location"
     );
   } catch {
     return "Current location";
   }
 }
 
-export function LocationProvider({
-  children,
-}: {
-  children: React.ReactNode;
-}) {
+export function LocationProvider({ children }: { children: React.ReactNode }) {
   const [location, setLocation] = useState<AppLocation | null>(null);
   const [status, setStatus] = useState<LocationStatus>("requesting");
 
@@ -107,20 +96,15 @@ export function LocationProvider({
   }, []);
 
   useEffect(() => {
-  const timer = window.setTimeout(() => {
-    void requestLocation();
-  }, 0);
+    const timer = window.setTimeout(() => {
+      void requestLocation();
+    }, 0);
 
-  return () => window.clearTimeout(timer);
-}, [requestLocation]);
+    return () => window.clearTimeout(timer);
+  }, [requestLocation]);
 
   if (status !== "ready" || !location) {
-    return (
-      <LocationGate
-        status={status}
-        onRetry={requestLocation}
-      />
-    );
+    return <LocationGate status={status} onRetry={requestLocation} />;
   }
 
   return (
@@ -189,17 +173,14 @@ function LocationGate({
           </div>
         )}
 
-        <button
-          className="btn btn-primary location-retry"
-          onClick={onRetry}
-        >
+        <button className="btn btn-primary location-retry" onClick={onRetry}>
           {denied ? "Try again" : "Use my location"}
         </button>
 
         <p className="location-privacy">
-          Location is used to fetch AQI/weather context for this session.
-          AERIS does not send your coordinates to the AI model as a
-          browser-side secret.
+          Location is used to fetch AQI/weather context for this session. AERIS
+          does not send your coordinates to the AI model as a browser-side
+          secret.
         </p>
       </div>
     </main>

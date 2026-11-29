@@ -1,21 +1,5 @@
 import { NextResponse } from "next/server";
-
-type OpenAQLatestResult = {
-  locationsId?: number;
-  sensorsId?: number;
-  value?: number;
-  datetime?: {
-    utc?: string;
-  };
-  coordinates?: {
-    latitude?: number;
-    longitude?: number;
-  };
-};
-
-type OpenAQResponse = {
-  results?: OpenAQLatestResult[];
-};
+import { OpenAqRowSchema, OpenAqSchema } from "@/lib/api/schemas";
 
 type Marker = {
   id: string;
@@ -27,9 +11,7 @@ type Marker = {
   measuredAt: string;
 };
 
-function calculatePm25Aqi(
-  pm25: number,
-): {
+function calculatePm25Aqi(pm25: number): {
   aqi: number;
   category: string;
 } {
@@ -39,8 +21,7 @@ function calculatePm25Aqi(
    * Concentration is truncated to
    * one decimal place before interpolation.
    */
-  const concentration =
-    Math.floor(pm25 * 10) / 10;
+  const concentration = Math.floor(pm25 * 10) / 10;
 
   const breakpoints = [
     {
@@ -62,8 +43,7 @@ function calculatePm25Aqi(
       cHigh: 55.4,
       aqiLow: 101,
       aqiHigh: 150,
-      category:
-        "Unhealthy for Sensitive Groups",
+      category: "Unhealthy for Sensitive Groups",
     },
     {
       cLow: 55.5,
@@ -96,24 +76,17 @@ function calculatePm25Aqi(
   }
 
   for (const breakpoint of breakpoints) {
-    if (
-      concentration >= breakpoint.cLow &&
-      concentration <= breakpoint.cHigh
-    ) {
+    if (concentration >= breakpoint.cLow && concentration <= breakpoint.cHigh) {
       const aqi = Math.round(
-        ((breakpoint.aqiHigh -
-          breakpoint.aqiLow) /
-          (breakpoint.cHigh -
-            breakpoint.cLow)) *
-          (concentration -
-            breakpoint.cLow) +
+        ((breakpoint.aqiHigh - breakpoint.aqiLow) /
+          (breakpoint.cHigh - breakpoint.cLow)) *
+          (concentration - breakpoint.cLow) +
           breakpoint.aqiLow,
       );
 
       return {
         aqi,
-        category:
-          breakpoint.category,
+        category: breakpoint.category,
       };
     }
   }
@@ -124,46 +97,19 @@ function calculatePm25Aqi(
   };
 }
 
-function isValidResult(
-  result: OpenAQLatestResult,
-): boolean {
-  return (
-    typeof result.locationsId ===
-      "number" &&
-    typeof result.value ===
-      "number" &&
-    Number.isFinite(
-      result.value,
-    ) &&
-    result.value >= 0 &&
-    typeof result.coordinates
-      ?.latitude ===
-      "number" &&
-    typeof result.coordinates
-      ?.longitude ===
-      "number" &&
-    typeof result.datetime
-      ?.utc ===
-      "string"
-  );
-}
-
 export async function GET() {
   try {
-    const apiKey =
-      process.env.OPENAQ_API_KEY?.trim();
+    const apiKey = process.env.OPENAQ_API_KEY?.trim();
 
     if (!apiKey) {
       return NextResponse.json(
         {
-          error:
-            "OpenAQ API key is not configured.",
+          error: "OpenAQ API key is not configured.",
         },
         {
           status: 503,
           headers: {
-            "Cache-Control":
-              "no-store",
+            "Cache-Control": "no-store",
           },
         },
       );
@@ -176,42 +122,32 @@ export async function GET() {
      * PM2.5 value for sensors across
      * the OpenAQ dataset.
      */
-    const response =
-      await fetch(
-        "https://api.openaq.org/v3/parameters/2/latest?limit=1000",
-        {
-          method: "GET",
-          headers: {
-            Accept:
-              "application/json",
-            "X-API-Key":
-              apiKey,
-          },
-          next: {
-            revalidate: 600,
-          },
+    const response = await fetch(
+      "https://api.openaq.org/v3/parameters/2/latest?limit=1000",
+      {
+        method: "GET",
+        headers: {
+          Accept: "application/json",
+          "X-API-Key": apiKey,
         },
-      );
+        next: {
+          revalidate: 600,
+        },
+      },
+    );
 
     if (!response.ok) {
-      console.error(
-        "OpenAQ map request failed:",
-        response.status,
-      );
+      console.error("OpenAQ map request failed:", response.status);
 
-      if (
-        response.status === 401
-      ) {
+      if (response.status === 401) {
         return NextResponse.json(
           {
-            error:
-              "OpenAQ authentication failed. Check OPENAQ_API_KEY.",
+            error: "OpenAQ authentication failed. Check OPENAQ_API_KEY.",
           },
           {
             status: 502,
             headers: {
-              "Cache-Control":
-                "no-store",
+              "Cache-Control": "no-store",
             },
           },
         );
@@ -219,131 +155,62 @@ export async function GET() {
 
       return NextResponse.json(
         {
-          error:
-            "OpenAQ station data is currently unavailable.",
+          error: "OpenAQ station data is currently unavailable.",
         },
         {
           status: 502,
           headers: {
-            "Cache-Control":
-              "no-store",
+            "Cache-Control": "no-store",
           },
         },
       );
     }
 
-    const contentType =
-      response.headers.get(
-        "content-type",
-      ) ?? "";
+    const contentType = response.headers.get("content-type") ?? "";
 
-    if (
-      !contentType.includes(
-        "application/json",
-      )
-    ) {
-      console.error(
-        "OpenAQ returned non-JSON content",
-      );
+    if (!contentType.includes("application/json")) {
+      console.error("OpenAQ returned non-JSON content");
 
       return NextResponse.json(
         {
-          error:
-            "OpenAQ returned an invalid response.",
+          error: "OpenAQ returned an invalid response.",
         },
         {
           status: 502,
           headers: {
-            "Cache-Control":
-              "no-store",
+            "Cache-Control": "no-store",
           },
         },
       );
     }
 
-    const data =
-      (await response.json()) as OpenAQResponse;
+    const data = OpenAqSchema.parse(await response.json());
 
-    const markers: Marker[] =
-      [];
+    const markers: Marker[] = [];
 
-    const seenLocations =
-      new Set<number>();
+    const seenLocations = new Set<number>();
 
-    for (
-      const result of
-        data.results ?? []
-    ) {
-      if (
-        !isValidResult(
-          result,
-        )
-      ) {
+    for (const row of data.results ?? []) {
+      const parsed = OpenAqRowSchema.safeParse(row);
+      if (!parsed.success) {
         continue;
       }
 
-      /*
-       * At this point the runtime
-       * validation guarantees these
-       * values exist, but TypeScript
-       * still sees the original
-       * properties as optional.
-       *
-       * Copy them into explicitly
-       * narrowed local variables.
-       */
-      const locationId =
-        result.locationsId;
+      const locationId = parsed.data.locationsId;
+      const pm25 = parsed.data.value;
+      const { latitude, longitude } = parsed.data.coordinates;
+      const measuredAt = parsed.data.datetime.utc;
 
-      const pm25 =
-        result.value;
-
-      const latitude =
-        result.coordinates
-          ?.latitude;
-
-      const longitude =
-        result.coordinates
-          ?.longitude;
-
-      const measuredAt =
-        result.datetime
-          ?.utc;
-
-      if (
-        locationId === undefined ||
-        pm25 === undefined ||
-        latitude === undefined ||
-        longitude === undefined ||
-        measuredAt === undefined
-      ) {
+      if (seenLocations.has(locationId)) {
         continue;
       }
 
-      if (
-        seenLocations.has(
-          locationId,
-        )
-      ) {
-        continue;
-      }
+      seenLocations.add(locationId);
 
-      seenLocations.add(
-        locationId,
-      );
-
-      const {
-        aqi,
-        category,
-      } =
-        calculatePm25Aqi(
-          pm25,
-        );
+      const { aqi, category } = calculatePm25Aqi(pm25);
 
       markers.push({
-        id: String(
-          locationId,
-        ),
+        id: String(locationId),
 
         lat: latitude,
         lon: longitude,
@@ -365,30 +232,24 @@ export async function GET() {
       {
         status: 200,
         headers: {
-          "Cache-Control":
-            "public, max-age=600",
+          "Cache-Control": "public, max-age=600",
         },
       },
     );
   } catch (error) {
     console.error(
       "OpenAQ map route error:",
-      error instanceof
-        Error
-        ? error.name
-        : "unknown",
+      error instanceof Error ? error.name : "unknown",
     );
 
     return NextResponse.json(
       {
-        error:
-          "OpenAQ station data is currently unavailable.",
+        error: "OpenAQ station data is currently unavailable.",
       },
       {
         status: 502,
         headers: {
-          "Cache-Control":
-            "no-store",
+          "Cache-Control": "no-store",
         },
       },
     );

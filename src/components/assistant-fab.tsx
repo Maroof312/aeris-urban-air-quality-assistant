@@ -1,18 +1,8 @@
 "use client";
 
-import {
-  useEffect,
-  useRef,
-  useState,
-} from "react";
+import { useEffect, useRef, useState } from "react";
 
-import {
-  Bot,
-  Copy,
-  Send,
-  X,
-  RefreshCw,
-} from "lucide-react";
+import { Bot, Copy, Send, X, RefreshCw } from "lucide-react";
 
 import { useAppLocation } from "./location-context";
 import type { ChatMessage } from "@/lib/types";
@@ -25,18 +15,11 @@ const suggestions = [
 ];
 
 export function AssistantFab() {
-  const { location } =
-    useAppLocation();
+  const { location } = useAppLocation();
 
-  const [
-    open,
-    setOpen,
-  ] = useState(false);
+  const [open, setOpen] = useState(false);
 
-  const [
-    messages,
-    setMessages,
-  ] = useState<ChatMessage[]>([
+  const [messages, setMessages] = useState<ChatMessage[]>([
     {
       role: "assistant",
       content:
@@ -44,29 +27,15 @@ export function AssistantFab() {
     },
   ]);
 
-  const [
-    text,
-    setText,
-  ] = useState("");
+  const [text, setText] = useState("");
 
-  const [
-    busy,
-    setBusy,
-  ] = useState(false);
+  const [busy, setBusy] = useState(false);
 
-  const [
-    error,
-    setError,
-  ] = useState("");
+  const [error, setError] = useState("");
 
-  const endRef =
-    useRef<HTMLDivElement>(
-      null,
-    );
+  const endRef = useRef<HTMLDivElement>(null);
 
-  const locationName =
-    location?.name ??
-    "Current location";
+  const locationName = location?.name ?? "Current location";
 
   useEffect(() => {
     if (open) {
@@ -74,51 +43,30 @@ export function AssistantFab() {
         behavior: "smooth",
       });
     }
-  }, [
-    messages,
-    open,
-  ]);
+  }, [messages, open]);
 
   useEffect(() => {
-    function onKeyDown(
-      event: KeyboardEvent,
-    ) {
-      if (
-        event.key ===
-        "Escape"
-      ) {
+    function onKeyDown(event: KeyboardEvent) {
+      if (event.key === "Escape") {
         setOpen(false);
       }
     }
 
-    window.addEventListener(
-      "keydown",
-      onKeyDown,
-    );
+    window.addEventListener("keydown", onKeyDown);
 
     return () => {
-      window.removeEventListener(
-        "keydown",
-        onKeyDown,
-      );
+      window.removeEventListener("keydown", onKeyDown);
     };
   }, []);
 
-  async function sendMessage(
-    raw: string,
-  ) {
-    const user =
-      raw.trim();
+  async function sendMessage(raw: string) {
+    const user = raw.trim();
 
     /*
      * Location is mandatory for
      * AERIS live-context requests.
      */
-    if (
-      !user ||
-      busy ||
-      !location
-    ) {
+    if (!user || busy || !location) {
       return;
     }
 
@@ -137,64 +85,41 @@ export function AssistantFab() {
     setBusy(true);
 
     try {
-      const response =
-        await fetch(
-          "/api/chat",
-          {
-            method: "POST",
+      const response = await fetch("/api/chat", {
+        method: "POST",
 
-            headers: {
-              "content-type":
-                "application/json",
-            },
+        headers: {
+          "content-type": "application/json",
+        },
 
-            body:
-              JSON.stringify({
-                messages:
-                  next.slice(-10),
+        body: JSON.stringify({
+          messages: next.slice(-10),
 
-                lat:
-                  location.lat,
+          lat: location.lat,
 
-                lon:
-                  location.lon,
+          lon: location.lon,
 
-                locationName:
-                  location.name,
+          locationName: location.name,
 
-                preferences: {},
+          preferences: {},
 
-                standard:
-                  "us-epa",
-              }),
-          },
-        );
+          standard: "us-epa",
+        }),
+      });
 
       if (!response.ok) {
-        const data =
-          await response
-            .json()
-            .catch(
-              () => ({}),
-            );
+        const data = await response.json().catch(() => ({}));
 
-        throw new Error(
-          data.error ||
-            "Assistant unavailable",
-        );
+        throw new Error(data.error || "Assistant unavailable");
       }
 
-      const reader =
-        response.body?.getReader();
+      const reader = response.body?.getReader();
 
       if (!reader) {
-        throw new Error(
-          "Assistant stream unavailable",
-        );
+        throw new Error("Assistant stream unavailable");
       }
 
-      const decoder =
-        new TextDecoder();
+      const decoder = new TextDecoder();
 
       let output = "";
 
@@ -207,30 +132,21 @@ export function AssistantFab() {
       ]);
 
       while (true) {
-        const {
-          done,
-          value,
-        } =
-          await reader.read();
+        const { done, value } = await reader.read();
 
         if (done) {
           break;
         }
 
-        output +=
-          decoder.decode(
-            value,
-            {
-              stream: true,
-            },
-          );
+        output += decoder.decode(value, {
+          stream: true,
+        });
 
         setMessages([
           ...next,
           {
             role: "assistant",
-            content:
-              output,
+            content: output,
           },
         ]);
       }
@@ -239,24 +155,20 @@ export function AssistantFab() {
        * Flush any remaining decoder
        * bytes.
        */
-      output +=
-        decoder.decode();
+      output += decoder.decode();
 
       if (output) {
         setMessages([
           ...next,
           {
             role: "assistant",
-            content:
-              output,
+            content: output,
           },
         ]);
       }
     } catch (error) {
       setError(
-        error instanceof Error
-          ? error.message
-          : "Assistant unavailable",
+        error instanceof Error ? error.message : "Assistant unavailable",
       );
     } finally {
       setBusy(false);
@@ -264,21 +176,12 @@ export function AssistantFab() {
   }
 
   async function retry() {
-    const lastUserMessage =
-      [...messages]
-        .reverse()
-        .find(
-          (message) =>
-            message.role ===
-            "user",
-        );
+    const lastUserMessage = [...messages]
+      .reverse()
+      .find((message) => message.role === "user");
 
-    if (
-      lastUserMessage
-    ) {
-      await sendMessage(
-        lastUserMessage.content,
-      );
+    if (lastUserMessage) {
+      await sendMessage(lastUserMessage.content);
     }
   }
 
@@ -286,28 +189,19 @@ export function AssistantFab() {
     <>
       <button
         className="assistant-fab"
-        onClick={() =>
-          setOpen(true)
-        }
+        onClick={() => setOpen(true)}
         aria-label="Open AERIS AI assistant"
       >
         <Bot size={22} />
 
-        <span className="fab-label">
-          Ask AERIS
-        </span>
+        <span className="fab-label">Ask AERIS</span>
       </button>
 
       {open && (
         <div
           className="assistant-backdrop"
-          onMouseDown={(
-            event,
-          ) => {
-            if (
-              event.target ===
-              event.currentTarget
-            ) {
+          onMouseDown={(event) => {
+            if (event.target === event.currentTarget) {
               setOpen(false);
             }
           }}
@@ -325,24 +219,19 @@ export function AssistantFab() {
                     <Bot size={18} />
                   </div>
 
-                  <div className="font-semibold">
-                    AERIS Assistant
-                  </div>
+                  <div className="font-semibold">AERIS Assistant</div>
                 </div>
 
                 <div className="text-xs muted mt-1">
                   {locationName}
                   {" · "}
-                  live context
-                  checked on server
+                  live context checked on server
                 </div>
               </div>
 
               <button
                 className="icon-btn"
-                onClick={() =>
-                  setOpen(false)
-                }
+                onClick={() => setOpen(false)}
                 aria-label="Close assistant"
               >
                 <X size={19} />
@@ -352,120 +241,71 @@ export function AssistantFab() {
             {!location && (
               <div className="assistant-error">
                 <div>
-                  AERIS needs your
-                  current browser
-                  location before
-                  it can answer
-                  live air-quality
-                  questions.
+                  AERIS needs your current browser location before it can answer
+                  live air-quality questions.
                 </div>
               </div>
             )}
 
-            <div className="assistant-messages">
-              {messages.length ===
-                1 && (
+            <div
+              className="assistant-messages"
+              role="log"
+              aria-label="Conversation"
+              aria-busy={busy}
+            >
+              {messages.length === 1 && (
                 <div className="suggestions">
-                  {suggestions.map(
-                    (
-                      suggestion,
-                    ) => (
-                      <button
-                        key={
-                          suggestion
-                        }
-                        className="suggestion"
-                        onClick={() =>
-                          void sendMessage(
-                            suggestion,
-                          )
-                        }
-                        disabled={
-                          !location ||
-                          busy
-                        }
-                      >
-                        {
-                          suggestion
-                        }
-                      </button>
-                    ),
-                  )}
+                  {suggestions.map((suggestion) => (
+                    <button
+                      key={suggestion}
+                      className="suggestion"
+                      onClick={() => void sendMessage(suggestion)}
+                      disabled={!location || busy}
+                    >
+                      {suggestion}
+                    </button>
+                  ))}
                 </div>
               )}
 
-              {messages.map(
-                (
-                  message,
-                  index,
-                ) => (
-                  <div
-                    key={`${index}-${message.role}`}
-                    className={`chat-bubble ${message.role}`}
-                  >
-                    {message.role ===
-                      "assistant" && (
-                      <div className="text-[11px] muted mb-1">
-                        AERIS
-                      </div>
-                    )}
+              {messages.map((message, index) => (
+                <div
+                  key={`${index}-${message.role}`}
+                  className={`chat-bubble ${message.role}`}
+                >
+                  {message.role === "assistant" && (
+                    <div className="text-[11px] muted mb-1">AERIS</div>
+                  )}
 
-                    <div className="whitespace-pre-wrap leading-6">
-                      {
-                        message.content
-                      }
+                  <div className="whitespace-pre-wrap leading-6">
+                    {message.content}
 
-                      {busy &&
-                        index ===
-                          messages.length -
-                            1 &&
-                        message.role ===
-                          "assistant" &&
-                        " ▍"}
-                    </div>
-
-                    {message.role ===
-                      "assistant" &&
-                      message.content && (
-                        <button
-                          className="copy-btn"
-                          onClick={() =>
-                            navigator.clipboard?.writeText(
-                              message.content,
-                            )
-                          }
-                        >
-                          <Copy
-                            size={
-                              13
-                            }
-                          />
-
-                          Copy
-                        </button>
-                      )}
+                    {busy &&
+                      index === messages.length - 1 &&
+                      message.role === "assistant" &&
+                      " ▍"}
                   </div>
-                ),
-              )}
+
+                  {message.role === "assistant" && message.content && (
+                    <button
+                      className="copy-btn"
+                      onClick={() =>
+                        navigator.clipboard?.writeText(message.content)
+                      }
+                    >
+                      <Copy size={13} />
+                      Copy
+                    </button>
+                  )}
+                </div>
+              ))}
 
               {error && (
-                <div className="assistant-error">
-                  <div>
-                    {error}
-                  </div>
+                <div className="assistant-error" role="alert">
+                  <div>{error}</div>
 
-                  <button
-                    className="btn"
-                    onClick={() =>
-                      void retry()
-                    }
-                  >
-                    <RefreshCw
-                      size={
-                        14
-                      }
-                    />
-
+                  <button className="btn" onClick={() => void retry()}>
+                    <RefreshCw size={14} />
                     Retry
                   </button>
                 </div>
@@ -476,11 +316,7 @@ export function AssistantFab() {
 
             <div className="assistant-context">
               <span className="status-dot" />
-
-              AERIS re-checks AQI
-              before answering.
-              Live data is never
-              invented.
+              AERIS re-checks AQI before answering. Live data is never invented.
             </div>
 
             <div className="assistant-input">
@@ -489,53 +325,27 @@ export function AssistantFab() {
                 maxLength={1000}
                 rows={2}
                 className="input"
+                aria-label="Message to AERIS"
+                autoFocus
                 placeholder="Ask about pollution, exercise, masks, windows…"
-                disabled={
-                  !location ||
-                  busy
-                }
-                onChange={(
-                  event,
-                ) =>
-                  setText(
-                    event.target
-                      .value,
-                  )
-                }
-                onKeyDown={(
-                  event,
-                ) => {
-                  if (
-                    event.key ===
-                      "Enter" &&
-                    !event.shiftKey
-                  ) {
+                disabled={!location || busy}
+                onChange={(event) => setText(event.target.value)}
+                onKeyDown={(event) => {
+                  if (event.key === "Enter" && !event.shiftKey) {
                     event.preventDefault();
 
-                    void sendMessage(
-                      text,
-                    );
+                    void sendMessage(text);
                   }
                 }}
               />
 
               <button
                 className="btn btn-primary send-btn"
-                onClick={() =>
-                  void sendMessage(
-                    text,
-                  )
-                }
-                disabled={
-                  busy ||
-                  !location ||
-                  !text.trim()
-                }
+                onClick={() => void sendMessage(text)}
+                disabled={busy || !location || !text.trim()}
                 aria-label="Send message"
               >
-                <Send
-                  size={17}
-                />
+                <Send size={17} />
               </button>
             </div>
           </section>

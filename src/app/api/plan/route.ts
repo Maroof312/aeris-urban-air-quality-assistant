@@ -26,7 +26,7 @@ const Input = z.object({
   lon: z.number().min(-180).max(180),
   locationName: z.string().max(200),
   preferences: z
-    .record(z.string(), z.any())
+    .record(z.string(), z.unknown())
     .refine((value) => JSON.stringify(value).length <= 2000, {
       message: "preferences too large",
     })

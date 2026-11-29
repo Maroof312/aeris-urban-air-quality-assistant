@@ -1,11 +1,18 @@
 import { fetchJson } from "./http";
 import { usEpaCategory } from "@/lib/aqi/us-epa";
 import { isStale } from "@/lib/aqi/staleness";
-import type { NormalizedAQI, PollutantName, WeatherData } from "@/lib/types";
+import { OpenMeteoAirSchema, OpenMeteoWeatherSchema } from "./schemas";
+import type {
+  ForecastPoint,
+  HourlySeries,
+  NormalizedAQI,
+  PollutantName,
+  WeatherData,
+} from "@/lib/types";
 
 const AQI_URL = "https://air-quality-api.open-meteo.com/v1/air-quality";
 const WEATHER_URL = "https://api.open-meteo.com/v1/forecast";
-const currentKey: Record<PollutantName, string> = {
+const currentKey = {
   pm2_5: "pm2_5",
   pm10: "pm10",
   no2: "nitrogen_dioxide",
@@ -13,10 +20,10 @@ const currentKey: Record<PollutantName, string> = {
   o3: "ozone",
   co: "carbon_monoxide",
   nh3: "ammonia",
-};
-function pick<T>(v: T[] | undefined, index: number): T | null {
-  return Array.isArray(v) && v[index] !== undefined ? v[index] : null;
-}
+} as const satisfies Record<PollutantName, string>;
+/* 24 past hours plus the current hour give a full trailing 24-hour window. */
+const PAST_HOURS = "24";
+const FORECAST_HOURS = "48";
 
 /**
  * With timezone=auto Open-Meteo returns times in the LOCATION's local time with
@@ -25,9 +32,11 @@ function pick<T>(v: T[] | undefined, index: number): T | null {
  * was from the future (never stale) and New York data looked hours old (always
  * stale). Convert to a real UTC instant before checking staleness.
  */
-function localTimeToUtcIso(local: unknown, offsetSeconds: unknown): string | null {
-  if (typeof local !== "string" || !local) return null;
-  if (typeof offsetSeconds !== "number") return local;
+function localTimeToUtcIso(
+  local: string,
+  offsetSeconds: number | undefined,
+): string {
+  if (offsetSeconds === undefined) return local;
   const asIfUtc = Date.parse(`${local}Z`);
   if (!Number.isFinite(asIfUtc)) return local;
   return new Date(asIfUtc - offsetSeconds * 1000).toISOString();
@@ -45,15 +54,18 @@ export async function getOpenMeteoAQI(
       "us_aqi,european_aqi,pm10,pm2_5,carbon_monoxide,nitrogen_dioxide,sulphur_dioxide,ozone,ammonia",
     hourly:
       "us_aqi,pm10,pm2_5,carbon_monoxide,nitrogen_dioxide,sulphur_dioxide,ozone,ammonia",
-    forecast_hours: "48",
+    past_hours: PAST_HOURS,
+    forecast_hours: FORECAST_HOURS,
     timezone: "auto",
   });
-  const data = await fetchJson<any>(`${AQI_URL}?${params}`, 7000);
+  const data = OpenMeteoAirSchema.parse(
+    await fetchJson(`${AQI_URL}?${params}`, 7000),
+  );
   const fetchedAt = new Date().toISOString();
-  const measuredAt = data?.current?.time ?? null;
+  const measuredAt = data.current.time;
   const pollutant = (key: PollutantName, unit: string, label: string) => {
     const upstream = currentKey[key];
-    const raw = data?.current?.[upstream];
+    const raw = data.current[upstream];
     return {
       value: typeof raw === "number" ? raw : null,
       unit,
@@ -62,20 +74,34 @@ export async function getOpenMeteoAQI(
     };
   };
   const value =
-    typeof data?.current?.us_aqi === "number"
+    typeof data.current.us_aqi === "number"
       ? Math.round(data.current.us_aqi)
       : null;
-  const hourlyPollutants: Partial<Record<PollutantName, number[]>> = {};
+
+  /*
+   * Split the hourly arrays by timestamp, not by position or by dropping nulls.
+   * All times share the "YYYY-MM-DDTHH" local format, so they compare as text.
+   */
+  const currentHour = measuredAt.slice(0, 13);
+  const hours = data.hourly.time.map((time) => time.slice(0, 13));
+  const recentPollutants: Partial<Record<PollutantName, HourlySeries>> = {};
   for (const key of Object.keys(currentKey) as PollutantName[]) {
-    const arr = data?.hourly?.[currentKey[key]];
-    if (Array.isArray(arr))
-      hourlyPollutants[key] = arr.filter((x: any) => typeof x === "number");
+    const values = data.hourly[currentKey[key]];
+    if (!values) continue;
+    recentPollutants[key] = hours.flatMap((hour, index) =>
+      hour <= currentHour ? [values[index] ?? null] : [],
+    );
   }
-  const hourlyUsAqi = Array.isArray(data?.hourly?.us_aqi)
-    ? data.hourly.us_aqi
-        .map((x: any) => (typeof x === "number" ? Math.round(x) : null))
-        .filter((x: any) => x !== null)
-    : [];
+  const forecast: ForecastPoint[] = data.hourly.time
+    .flatMap((time, index) => {
+      if (hours[index] < currentHour) return [];
+      const aqi = data.hourly.us_aqi?.[index];
+      return [
+        { time, usAqi: typeof aqi === "number" ? Math.round(aqi) : null },
+      ];
+    })
+    .slice(0, Number(FORECAST_HOURS));
+
   return {
     value,
     standard: "us-epa",
@@ -83,7 +109,7 @@ export async function getOpenMeteoAQI(
     source: "open-meteo",
     measuredAt,
     fetchedAt,
-    stale: isStale(localTimeToUtcIso(measuredAt, data?.utc_offset_seconds)),
+    stale: isStale(localTimeToUtcIso(measuredAt, data.utc_offset_seconds)),
     locationName,
     lat,
     lon,
@@ -96,9 +122,8 @@ export async function getOpenMeteoAQI(
       co: pollutant("co", "µg/m³", "CO"),
       nh3: pollutant("nh3", "µg/m³", "NH₃"),
     },
-    hourlyPollutants,
-    hourlyTimes: Array.isArray(data?.hourly?.time) ? data.hourly.time : [],
-    hourlyUsAqi,
+    recentPollutants,
+    forecast,
     note: "Modelled estimate. Weather and air data by Open-Meteo.com (CC BY 4.0).",
   };
 }
@@ -116,18 +141,20 @@ export async function getOpenMeteoWeather(
     forecast_days: "2",
     timezone: "auto",
   });
-  const d = await fetchJson<any>(`${WEATHER_URL}?${params}`, 7000);
-  const hourly = (d?.hourly?.time ?? []).map((time: string, i: number) => ({
+  const d = OpenMeteoWeatherSchema.parse(
+    await fetchJson(`${WEATHER_URL}?${params}`, 7000),
+  );
+  const hourly = d.hourly.time.map((time, i) => ({
     time,
-    temperatureC: pick(d.hourly.temperature_2m, i),
-    precipitationMm: pick(d.hourly.precipitation, i),
+    temperatureC: d.hourly.temperature_2m[i] ?? null,
+    precipitationMm: d.hourly.precipitation[i] ?? null,
   }));
   return {
-    temperatureC: d?.current?.temperature_2m ?? null,
-    humidity: d?.current?.relative_humidity_2m ?? null,
-    windKph: d?.current?.wind_speed_10m ?? null,
-    precipitationMm: d?.current?.precipitation ?? null,
-    weatherCode: d?.current?.weather_code ?? null,
+    temperatureC: d.current.temperature_2m ?? null,
+    humidity: d.current.relative_humidity_2m ?? null,
+    windKph: d.current.wind_speed_10m ?? null,
+    precipitationMm: d.current.precipitation ?? null,
+    weatherCode: d.current.weather_code ?? null,
     hourly,
     fetchedAt: new Date().toISOString(),
   };

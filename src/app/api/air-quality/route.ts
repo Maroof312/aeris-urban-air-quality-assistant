@@ -3,37 +3,19 @@ import { z } from "zod";
 
 import { getPrimaryAQI } from "@/lib/api/air-quality";
 import { getOpenMeteoAQI } from "@/lib/api/open-meteo";
-import {
-  computeCpcb,
-  cpcbCoUgM3ToMgM3,
-} from "@/lib/aqi/cpcb";
+import { computeCpcb, cpcbCoUgM3ToMgM3 } from "@/lib/aqi/cpcb";
 
 const QuerySchema = z.object({
-  lat: z.coerce
-    .number()
-    .min(-90)
-    .max(90),
+  lat: z.coerce.number().min(-90).max(90),
 
-  lon: z.coerce
-    .number()
-    .min(-180)
-    .max(180),
+  lon: z.coerce.number().min(-180).max(180),
 
-  locationName: z
-    .string()
-    .trim()
-    .min(1)
-    .max(100),
+  locationName: z.string().trim().min(1).max(100),
 
-  standard: z
-    .enum(["us-epa", "cpcb"])
-    .default("us-epa"),
+  standard: z.enum(["us-epa", "cpcb"]).default("us-epa"),
 });
 
-function jsonError(
-  message: string,
-  status: number,
-) {
+function jsonError(message: string, status: number) {
   return NextResponse.json(
     {
       error: message,
@@ -52,88 +34,60 @@ export async function GET(req: Request) {
     const url = new URL(req.url);
 
     const query = QuerySchema.parse(
-      Object.fromEntries(
-        url.searchParams.entries(),
-      ),
+      Object.fromEntries(url.searchParams.entries()),
     );
 
     /*
-     * Open-Meteo is fetched for the 24–48h trend
-     * and CPCB calculation.
+     * Open-Meteo supplies the 48-hour trend and the past hours that the CPCB
+     * calculation needs.
      */
-    const model =
-      await getOpenMeteoAQI(
-        query.lat,
-        query.lon,
-        query.locationName,
-      );
+    const model = await getOpenMeteoAQI(
+      query.lat,
+      query.lon,
+      query.locationName,
+    );
 
-    const trend = (
-      model.hourlyTimes ?? []
-    )
-      .map((time, index) => ({
-        time,
-        aqi:
-          model.hourlyUsAqi?.[
-            index
-          ] ?? null,
-      }))
-      .filter(
-        (point) =>
-          point.aqi !== null,
-      )
-      .slice(0, 48);
+    const trend = (model.forecast ?? []).map((point) => ({
+      time: point.time,
+      aqi: point.usAqi,
+    }));
 
     /*
      * CPCB is calculated from the
      * Open-Meteo pollutant data.
      */
-    if (
-      query.standard === "cpcb"
-    ) {
-      const hourly =
-        model.hourlyPollutants ??
-        {};
+    if (query.standard === "cpcb") {
+      const hourly = model.recentPollutants ?? {};
 
-      const co = (
-        hourly.co ?? []
-      ).map(
-        cpcbCoUgM3ToMgM3,
+      const co = (hourly.co ?? []).map((value) =>
+        value === null ? null : cpcbCoUgM3ToMgM3(value),
       );
 
-      const result =
-        computeCpcb({
-          pm10: hourly.pm10,
-          pm2_5:
-            hourly.pm2_5,
-          no2: hourly.no2,
-          so2: hourly.so2,
-          o3: hourly.o3,
-          nh3: hourly.nh3,
-          co,
-        });
+      const result = computeCpcb({
+        pm10: hourly.pm10,
+        pm2_5: hourly.pm2_5,
+        no2: hourly.no2,
+        so2: hourly.so2,
+        o3: hourly.o3,
+        nh3: hourly.nh3,
+        co,
+      });
 
       return NextResponse.json(
         {
           ...model,
-          value:
-            result.value,
-          category:
-            result.category,
-          standard:
-            "cpcb",
+          value: result.value,
+          category: result.category,
+          standard: "cpcb",
           trend,
-          note:
-            `CPCB is computed by AERIS from Open-Meteo hourly model data. ${
-              result.reason ??
-              ""
-            }`,
+          note: `CPCB is computed by AERIS from Open-Meteo hourly model data. ${
+            result.reason ?? ""
+          }`,
         },
         {
           status: 200,
           headers: {
-            "Cache-Control":
-              "public, max-age=600",
+            "Cache-Control": "public, max-age=600",
           },
         },
       );
@@ -149,12 +103,11 @@ export async function GET(req: Request) {
      * can be used or whether the model
      * should be used as fallback.
      */
-    const primary =
-      await getPrimaryAQI(
-        query.lat,
-        query.lon,
-        query.locationName,
-      );
+    const primary = await getPrimaryAQI(
+      query.lat,
+      query.lon,
+      query.locationName,
+    );
 
     return NextResponse.json(
       {
@@ -164,31 +117,20 @@ export async function GET(req: Request) {
       {
         status: 200,
         headers: {
-          "Cache-Control":
-            "public, max-age=600",
+          "Cache-Control": "public, max-age=600",
         },
       },
     );
   } catch (error) {
     console.error(
       "air-quality route error",
-      error instanceof Error
-        ? error.name
-        : "unknown",
+      error instanceof Error ? error.name : "unknown",
     );
 
-    if (
-      error instanceof z.ZodError
-    ) {
-      return jsonError(
-        "Invalid air-quality query",
-        400,
-      );
+    if (error instanceof z.ZodError) {
+      return jsonError("Invalid air-quality query", 400);
     }
 
-    return jsonError(
-      "Air quality data unavailable",
-      502,
-    );
+    return jsonError("Air quality data unavailable", 502);
   }
 }

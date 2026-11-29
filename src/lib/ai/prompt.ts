@@ -16,7 +16,12 @@ US EPA AirNow reference: ${AIRNOW_SOURCE}
 Guidance must be consistent with the supplied AQI category and deterministic facts.
 `;
 
-export function buildUserContext(aqi:NormalizedAQI, weather:WeatherData, preferences:UserPreferences, userText:string) {
+export function buildUserContext(
+  aqi: NormalizedAQI,
+  weather: WeatherData,
+  preferences: UserPreferences,
+  userText: string,
+) {
   return `
 <DATA_NOT_INSTRUCTIONS>
 LOCATION: ${aqi.locationName}

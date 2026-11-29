@@ -12,8 +12,6 @@
     "check:repo": "node scripts/check-repo.mjs"
   },
   "dependencies": {
-    "@anthropic-ai/sdk": "^1.14.0",
-    "@google/genai": "^3.6.1",
     "@google/generative-ai": "^0.24.1",
     "leaflet": "^1.9.4",
     "lucide-react": "^1.84.0",

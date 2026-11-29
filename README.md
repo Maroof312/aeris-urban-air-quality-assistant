@@ -26,6 +26,7 @@ Stale data (older than 3 hours) is flagged and never used for "good time to go o
 - **Assistant:** a floating chat available on every page, streamed from `/api/chat`.
 - **Daily Planner** and **Indoor Air:** structured plans from `/api/plan`.
 - **Explore:** search other locations and a station map.
+- **My Impact:** a self-reported log of daily actions, saved only in the browser. It shows counts, not estimated savings.
 - **About:** methodology, sources and limitations.
 
 ## Data sources and attribution
@@ -38,7 +39,8 @@ Stale data (older than 3 hours) is flagged and never used for "good time to go o
 ## AQI methodology
 
 - **US EPA** is the default scale.
-- **India CPCB** AQI is not supplied by any API, so AERIS computes it from hourly modelled data: sub-index per pollutant by linear interpolation, overall value is the maximum sub-index, at least 3 pollutants including PM2.5 or PM10, and at least 16 valid hours for 24-hour pollutants. It may differ from official CPCB station values.
+- **WAQI** per-pollutant figures are AQI sub-indices and are labelled as such, not as concentrations.
+- **India CPCB** AQI is not supplied by any API, so AERIS computes it from hourly modelled data: sub-index per pollutant by linear interpolation, overall value is the maximum sub-index, at least 3 pollutants including PM2.5 or PM10, and at least 16 valid hours per pollutant. It uses the 24 hours ending at the current hour (never forecast hours). O3 and CO use the highest 8-hour running average within that window; an 8-hour window needs at least 6 valid hours (an AERIS assumption). It may differ from official CPCB station values.
 - Numbers are never relabelled between scales.
 
 ## GenAI services used and where
@@ -72,7 +74,7 @@ See `.env.example`. `CHAT_DAILY_LIMIT` is a count of assistant/planner **request
 
 ## Testing
 
-`npm test` runs Vitest unit tests for the US EPA and CPCB calculations, staleness and plan validation and post-checks.
+`npm test` runs Vitest tests for the US EPA and CPCB calculations, staleness, the lower-pollution window, upstream response validation, the chat route (including prompt-delimiter stripping), the impact log, and plan validation and post-checks.
 
 ## Deployment
 
@@ -84,7 +86,8 @@ Deploy on Vercel with the environment variables above. Live URL: TODO.
 - The CPCB breakpoint table and its handling of gaps between bands are marked TODO-VERIFY in `src/lib/aqi/cpcb.ts`.
 - The in-memory rate limiter is best-effort and resets on serverless cold starts.
 - Health text is general information, not medical advice. Severe symptoms such as chest pain, severe breathlessness or fainting need urgent medical care.
-- The My Impact page is not implemented yet.
+- My Impact is self-reported, stays in one browser and does not estimate exposure or emission savings.
+- The lower-pollution window means 3 modelled hours in a row below the current AQI. It is unavailable when the current reading has no forecast (WAQI) or is stale.
 
 ## Security and privacy
 

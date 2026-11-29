@@ -16,9 +16,7 @@ type LocationSearchProps = {
   onSelect: (location: LocationOption) => void;
 };
 
-export function LocationSearch({
-  onSelect,
-}: LocationSearchProps) {
+export function LocationSearch({ onSelect }: LocationSearchProps) {
   const [q, setQ] = useState("");
   const [items, setItems] = useState<LocationOption[]>([]);
   const [busy, setBusy] = useState(false);
@@ -47,11 +45,7 @@ export function LocationSearch({
 
         const data = await response.json();
 
-        setItems(
-          Array.isArray(data.results)
-            ? data.results
-            : [],
-        );
+        setItems(Array.isArray(data.results) ? data.results : []);
       } catch {
         setItems([]);
       } finally {
@@ -75,9 +69,7 @@ export function LocationSearch({
         <input
           className="input pl-10"
           value={q}
-          onChange={(event) =>
-            setQ(event.target.value)
-          }
+          onChange={(event) => setQ(event.target.value)}
           placeholder="Search city or region…"
           aria-label="Search location"
         />
@@ -86,9 +78,7 @@ export function LocationSearch({
       {(busy || items.length > 0) && (
         <div className="absolute left-0 right-0 top-[48px] z-40 card p-1 max-h-64 overflow-auto">
           {busy ? (
-            <div className="p-3 text-sm muted">
-              Searching…
-            </div>
+            <div className="p-3 text-sm muted">Searching…</div>
           ) : (
             items.map((item) => (
               <button
@@ -99,27 +89,16 @@ export function LocationSearch({
                   onSelect(item);
 
                   setQ(
-                    `${item.name}${
-                      item.country
-                        ? `, ${item.country}`
-                        : ""
-                    }`,
+                    `${item.name}${item.country ? `, ${item.country}` : ""}`,
                   );
 
                   setItems([]);
                 }}
               >
-                <div className="text-sm font-medium">
-                  {item.name}
-                </div>
+                <div className="text-sm font-medium">{item.name}</div>
 
                 <div className="text-xs muted">
-                  {[
-                    item.admin1,
-                    item.country,
-                  ]
-                    .filter(Boolean)
-                    .join(", ")}
+                  {[item.admin1, item.country].filter(Boolean).join(", ")}
                 </div>
               </button>
             ))

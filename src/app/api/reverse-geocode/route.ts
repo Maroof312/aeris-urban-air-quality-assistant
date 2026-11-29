@@ -1,5 +1,6 @@
 import { NextResponse } from "next/server";
 import { z } from "zod";
+import { NominatimSchema } from "@/lib/api/schemas";
 
 const Input = z.object({
   lat: z.coerce.number().min(-90).max(90),
@@ -22,8 +23,7 @@ export async function GET(req: Request) {
       {
         headers: {
           Accept: "application/json",
-          "User-Agent":
-            "AERIS-Urban-Air-Quality-Assistant/1.0",
+          "User-Agent": "AERIS-Urban-Air-Quality-Assistant/1.0",
         },
         next: {
           revalidate: 3600,
@@ -32,13 +32,10 @@ export async function GET(req: Request) {
     );
 
     if (!response.ok) {
-      return NextResponse.json(
-        { name: "Current location" },
-        { status: 200 },
-      );
+      return NextResponse.json({ name: "Current location" }, { status: 200 });
     }
 
-    const data = await response.json();
+    const data = NominatimSchema.parse(await response.json());
 
     const address = data.address ?? {};
 
@@ -58,9 +55,6 @@ export async function GET(req: Request) {
       country: address.country ?? null,
     });
   } catch {
-    return NextResponse.json(
-      { name: "Current location" },
-      { status: 200 },
-    );
+    return NextResponse.json({ name: "Current location" }, { status: 200 });
   }
 }
