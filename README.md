@@ -1,53 +1,95 @@
-# AERIS — Urban Air Intelligence
+# AERIS: Your Personal Air Intelligence Assistant
 
-AERIS is a GenAI-powered assistant for families and communities navigating severe winter smog and urban air pollution. It combines live upstream air-quality/weather data, deterministic safety logic, and Anthropic Claude for grounded conversational guidance and planning.
+*Breathe smarter. Live healthier.*
 
-## Challenge alignment
-- Location-aware AQI dashboard with source, standard, timestamp and stale status.
-- Global live station map through the World Air Quality Index (WAQI) Maplet.
-- AI assistant available from every page through a persistent floating control.
-- Daily routine and indoor-air planning grounded in server-fetched conditions.
-- No fake AQI, fake stations, or invented live readings.
-- Accessibility, security headers, bounded inputs, validation, timeout handling and tests.
+AERIS is a GenAI-powered assistant for families and communities dealing with severe winter smog and urban air pollution. It combines live air-quality and weather data, a deterministic safety rule engine, and a Gemini-powered assistant that explains what the data means for your day.
 
-## Data sources
-Open-Meteo supplies modelled CAMS air-quality/weather data. It provides global CAMS air-quality forecasts with global and European coverage. Open-Meteo US AQI is used directly for the US EPA display; AERIS does not recompute it. CPCB is computed by AERIS from available hourly model data and is clearly labelled as such. citeturn342748search0turn342748search1
+## Chosen vertical
 
-WAQI supplies measured station AQI and the global live map. Its programmatic API supports stations within map latitude/longitude bounds and requires a token; the Maplet provides a ready-made live map with attribution. citeturn153187search0turn153187search5turn153187search13
+Hack2Skill Virtual Prompt Wars, **Challenge 6: Urban Air Quality Assistant**. The brief asks for a GenAI assistant that suggests low-emission daily routines, indoor air-quality hacks and sustainable alternatives tailored to location and lifestyle, and explains the direct impact of those choices.
 
-Attribution: “Weather and air data by Open-Meteo.com (CC BY 4.0)” and “Air quality data by the World Air Quality Index Project (waqi.info)”.
+## Approach and logic
 
-## AI
-Anthropic Claude is used at runtime for the AERIS assistant and planner when `ANTHROPIC_API_KEY` and `ANTHROPIC_MODEL` are configured. The server fetches fresh AQI/weather context and computes deterministic facts before calling Claude. Without the Anthropic configuration, the assistant honestly reports that it is not configured; planner fallback remains rule-based and labelled.
+Rules decide the facts; the AI writes and explains inside them.
 
-Claude was also used during development to help write code. Open-Meteo and WAQI are data services, not GenAI services.
+1. The browser sends only a question or form inputs, coordinates, a location name and optional preferences.
+2. The **server** re-fetches AQI and weather for those coordinates. The browser is never trusted as the source of live data.
+3. A deterministic engine (`src/lib/api/context.ts`, `src/lib/aqi`) computes the category, whether outdoor exercise is discouraged, whether windows should stay shut, and whether a lower-pollution window exists in the forecast.
+4. Gemini receives those facts as labelled data and must not contradict them. The system prompt is sent in the system role; user text and live data are labelled as data, not instructions.
+5. Planner output is validated with zod, then post-checked in code (for example, outdoor-exercise items are removed when data is stale or exercise is discouraged). On failure it falls back to a rule-based plan, and the response says whether it was AI-generated.
+
+Stale data (older than 3 hours) is flagged and never used for "good time to go out" advice. Missing pollutants are shown as not reported, never as 0.
+
+## How it works
+
+- **Dashboard:** AQI value, category, standard, source and timestamp, pollutant cards, weather, trend.
+- **Assistant:** a floating chat available on every page, streamed from `/api/chat`.
+- **Daily Planner** and **Indoor Air:** structured plans from `/api/plan`.
+- **Explore:** search other locations and a station map.
+- **About:** methodology, sources and limitations.
+
+## Data sources and attribution
+
+- **Open-Meteo Air Quality and Weather:** modelled estimates (CAMS), not station measurements. Its US AQI is used as supplied and is not recomputed. Attribution: "Weather and air data by Open-Meteo.com (CC BY 4.0)".
+- **WAQI (optional, `WAQI_API_TOKEN`):** measured data from the nearest station. Attribution: "Air quality data by the World Air Quality Index Project (waqi.info)". Without a token AERIS uses Open-Meteo only.
+- **OpenAQ (optional, `OPENAQ_API_KEY`):** PM2.5 station readings for the Explore map. AERIS converts them to an estimated US EPA AQI for display.
+- **Map tiles:** OpenStreetMap contributors.
+
+## AQI methodology
+
+- **US EPA** is the default scale.
+- **India CPCB** AQI is not supplied by any API, so AERIS computes it from hourly modelled data: sub-index per pollutant by linear interpolation, overall value is the maximum sub-index, at least 3 pollutants including PM2.5 or PM10, and at least 16 valid hours for 24-hour pollutants. It may differ from official CPCB station values.
+- Numbers are never relabelled between scales.
+
+## GenAI services used and where
+
+- **Google Gemini API** (`@google/generative-ai`, model set by `GEMINI_MODEL`) at runtime for the assistant chat and the planner, grounded in live data and the rule engine. All provider code is in `src/lib/ai/provider.ts` so it can be swapped.
+- **Claude chat** was used during development to help write the code.
+- Open-Meteo, WAQI and OpenAQ are data services, not GenAI.
+
+Without `GEMINI_API_KEY` the assistant says it is not configured and the planner returns the rule-based plan. There are no canned fake AI replies.
+
+## Stack
+
+Next.js (App Router), React, TypeScript (strict), Tailwind CSS, Recharts, Leaflet, zod, Vitest.
 
 ## Run locally
+
 ```powershell
 npm install
+copy .env.example .env.local   # then fill in your keys
 npm run typecheck
 npm run lint
 npm test
 npm run dev
 ```
-Open `http://localhost:3000`.
 
-## Environment
-Copy `.env.example` to `.env.local`:
-```env
-ANTHROPIC_API_KEY=
-ANTHROPIC_MODEL=
-WAQI_API_TOKEN=
-CHAT_DAILY_LIMIT=50
-NEXT_PUBLIC_APP_URL=http://localhost:3000
-```
-Do not commit `.env.local`.
+Open http://localhost:3000.
 
-## Global map
-AERIS uses the WAQI Maplet on Explore AQI. It is a live interactive map rather than a static screenshot, and WAQI documents that the map can be embedded on websites. citeturn153187search13
+## Environment variables
 
-## Privacy and safety
-No account is required. Chat history is session-only in the browser. Server logs should contain only error class/route/status, not messages, coordinates or IP addresses. AERIS provides general information rather than diagnosis or individualized medical advice. Severe symptoms such as chest pain, severe breathlessness or fainting require urgent medical attention.
+See `.env.example`. `CHAT_DAILY_LIMIT` is a count of assistant/planner **requests per client per day**, not a token limit. Output length is capped in code (`CHAT_MAX_TOKENS` in `src/lib/config.ts`).
+
+## Testing
+
+`npm test` runs Vitest unit tests for the US EPA and CPCB calculations, staleness and plan validation and post-checks.
+
+## Deployment
+
+Deploy on Vercel with the environment variables above. Live URL: TODO.
+
+## Assumptions and limitations
+
+- Open-Meteo values are modelled estimates and can differ from nearby station readings.
+- The CPCB breakpoint table and its handling of gaps between bands are marked TODO-VERIFY in `src/lib/aqi/cpcb.ts`.
+- The in-memory rate limiter is best-effort and resets on serverless cold starts.
+- Health text is general information, not medical advice. Severe symptoms such as chest pain, severe breathlessness or fainting need urgent medical care.
+- The My Impact page is not implemented yet.
+
+## Security and privacy
+
+No accounts. Chat history is session-only in the browser. API keys stay on the server. Inputs are validated with zod and bounded. Server logs record only error class and status, never messages, coordinates or IP addresses. Security headers are set in `next.config.ts`.
 
 ## Repository rules
-Keep the public repository under 10 MB, use exactly one `main` branch, never commit secrets, and run `npm run check:repo` before each commit. Do not commit `node_modules`, `.next`, caches, coverage, build output or `.env.local`.
+
+Public repository, exactly one branch (`main`), under 10 MB, no secrets. Run `npm run check:repo` before each commit.

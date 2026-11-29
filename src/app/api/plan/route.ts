@@ -1,10 +1,8 @@
 import { NextResponse } from "next/server";
 import { z } from "zod";
 
-import {
-  getAIModel,
-  isAIConfigured,
-} from "@/lib/ai/provider";
+import { getAIModel, isAIConfigured } from "@/lib/ai/provider";
+import { clientIp, rateLimit } from "@/lib/ai/limits";
 
 import { getPrimaryAQI } from "@/lib/api/air-quality";
 import { getOpenMeteoWeather } from "@/lib/api/open-meteo";
@@ -14,89 +12,56 @@ import { PlanSchema } from "@/lib/plan/schema";
 import { postCheckPlan } from "@/lib/plan/postcheck";
 import { fallbackPlan } from "@/lib/plan/fallback";
 
+/*
+ * A plan has up to 8 items with several fields each, so it needs more room than
+ * a chat reply. 700 tokens truncated the JSON, which then failed validation and
+ * silently produced the rule-based fallback.
+ * TODO-VERIFY: raise again if plans are still cut off.
+ */
+const PLAN_MAX_TOKENS = 1500;
+
 const Input = z.object({
-  mode: z.enum([
-    "routine",
-    "indoor",
-  ]),
-
-  lat: z
-    .number()
-    .min(-90)
-    .max(90),
-
-  lon: z
-    .number()
-    .min(-180)
-    .max(180),
-
-  locationName:
-    z.string().max(100),
-
-  preferences:
-    z
-      .record(
-        z.string(),
-        z.any(),
-      )
-      .optional(),
+  mode: z.enum(["routine", "indoor"]),
+  lat: z.number().min(-90).max(90),
+  lon: z.number().min(-180).max(180),
+  locationName: z.string().max(200),
+  preferences: z
+    .record(z.string(), z.any())
+    .refine((value) => JSON.stringify(value).length <= 2000, {
+      message: "preferences too large",
+    })
+    .optional(),
 });
 
-export async function POST(
-  req: Request,
-) {
+export async function POST(req: Request) {
   try {
-    const input =
-      Input.parse(
-        await req.json(),
-      );
+    const input = Input.parse(await req.json());
+
+    /* Always obtain current AQI and weather on the server. */
+    const [aqi, weather] = await Promise.all([
+      getPrimaryAQI(input.lat, input.lon, input.locationName),
+      getOpenMeteoWeather(input.lat, input.lon),
+    ]);
+
+    const deterministic = buildDeterministicContext(aqi, weather);
 
     /*
-     * Always obtain current AQI and weather
-     * on the server.
+     * Use the AI only when it is configured AND this client is within the
+     * daily limit. Otherwise return the deterministic rule-based plan, which
+     * costs nothing and is labelled as not AI-generated.
      */
-    const [
-      aqi,
-      weather,
-    ] =
-      await Promise.all([
-        getPrimaryAQI(
-          input.lat,
-          input.lon,
-          input.locationName,
-        ),
+    const aiAllowed =
+      isAIConfigured() && rateLimit(`plan:${clientIp(req)}`).allowed;
 
-        getOpenMeteoWeather(
-          input.lat,
-          input.lon,
-        ),
-      ]);
-
-    const deterministic =
-      buildDeterministicContext(
-        aqi,
-        weather,
-      );
-
-    /*
-     * Gemini unavailable:
-     * return the deterministic rule-based
-     * fallback instead of failing the request.
-     */
-    if (!isAIConfigured()) {
+    if (!aiAllowed) {
       return NextResponse.json({
-        ...fallbackPlan(
-          aqi,
-          input.mode === "indoor",
-        ),
-
+        ...fallbackPlan(aqi, input.mode === "indoor"),
         aiGenerated: false,
       });
     }
 
     try {
-      const model =
-        getAIModel();
+      const model = getAIModel();
 
       const system = `
 You generate plans for AERIS, an urban air-quality assistant.
@@ -148,11 +113,9 @@ ${JSON.stringify({
   aqi,
   weather,
   deterministic,
-  preferences:
-    input.preferences ?? {},
+  preferences: input.preferences ?? {},
   mode: input.mode,
-  locationName:
-    input.locationName,
+  locationName: input.locationName,
 })}
 `;
 
@@ -162,141 +125,73 @@ Generate a ${input.mode} plan for ${input.locationName}.
 Return JSON only.
 `;
 
-      let raw = "";
-
-      for (
-        let attempt = 0;
-        attempt < 2;
-        attempt++
-      ) {
+      for (let attempt = 0; attempt < 2; attempt++) {
         try {
-          const result =
-            await model.generateContent({
-              contents: [
-                {
-                  role: "user",
-                  parts: [
-                    {
-                      text:
-                        `${system}\n\n${userPrompt}`,
-                    },
-                  ],
-                },
-              ],
-
-              generationConfig: {
-                maxOutputTokens:
-                  700,
-
-                temperature:
-                  0.2,
-
-                responseMimeType:
-                  "application/json",
+          const result = await model.generateContent({
+            contents: [
+              {
+                role: "user",
+                parts: [{ text: `${system}\n\n${userPrompt}` }],
               },
-            });
-
-          raw =
-            result.response.text();
-
-          /*
-           * Gemini normally returns pure JSON
-           * because responseMimeType is set.
-           *
-           * The small cleanup below also handles
-           * accidental markdown fences.
-           */
-          raw =
-            raw
-              .trim()
-              .replace(
-                /^```json\s*/i,
-                "",
-              )
-              .replace(
-                /^```\s*/i,
-                "",
-              )
-              .replace(
-                /\s*```$/i,
-                "",
-              )
-              .trim();
-
-          const parsed =
-            PlanSchema.parse(
-              JSON.parse(raw),
-            );
-
-          const checked =
-            postCheckPlan(
-              parsed,
-              aqi.stale,
-              Boolean(
-                deterministic
-                  .outdoorExerciseDiscouraged,
-              ),
-            );
-
-          return NextResponse.json({
-            ...checked,
-            aiGenerated: true,
+            ],
+            generationConfig: {
+              maxOutputTokens: PLAN_MAX_TOKENS,
+              temperature: 0.2,
+              responseMimeType: "application/json",
+            },
           });
+
+          /* Tolerate accidental markdown fences around the JSON. */
+          const raw = result.response
+            .text()
+            .trim()
+            .replace(/^```json\s*/i, "")
+            .replace(/^```\s*/i, "")
+            .replace(/\s*```$/i, "")
+            .trim();
+
+          const parsed = PlanSchema.parse(JSON.parse(raw));
+
+          const checked = postCheckPlan(
+            parsed,
+            aqi.stale,
+            Boolean(deterministic.outdoorExerciseDiscouraged),
+          );
+
+          return NextResponse.json({ ...checked, aiGenerated: true });
         } catch (error) {
           console.error(
             "plan generation attempt failed",
-            error instanceof Error
-              ? error.name
-              : "unknown",
+            error instanceof Error ? error.name : "unknown",
           );
         }
       }
 
-      /*
-       * Gemini responded but failed
-       * validation twice.
-       */
+      /* The model answered but failed validation twice. */
       return NextResponse.json({
-        ...fallbackPlan(
-          aqi,
-          input.mode === "indoor",
-        ),
-
+        ...fallbackPlan(aqi, input.mode === "indoor"),
         aiGenerated: false,
       });
     } catch (error) {
       console.error(
         "plan AI error",
-        error instanceof Error
-          ? error.name
-          : "unknown",
+        error instanceof Error ? error.name : "unknown",
       );
 
       return NextResponse.json({
-        ...fallbackPlan(
-          aqi,
-          input.mode === "indoor",
-        ),
-
+        ...fallbackPlan(aqi, input.mode === "indoor"),
         aiGenerated: false,
       });
     }
   } catch (error) {
     console.error(
       "plan route error",
-      error instanceof Error
-        ? error.name
-        : "unknown",
+      error instanceof Error ? error.name : "unknown",
     );
 
     return NextResponse.json(
-      {
-        error:
-          "Unable to generate an AERIS plan.",
-      },
-      {
-        status: 400,
-      },
+      { error: "Unable to generate an AERIS plan." },
+      { status: 400 },
     );
   }
 }

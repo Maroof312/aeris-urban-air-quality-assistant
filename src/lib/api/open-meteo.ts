@@ -18,6 +18,21 @@ function pick<T>(v: T[] | undefined, index: number): T | null {
   return Array.isArray(v) && v[index] !== undefined ? v[index] : null;
 }
 
+/**
+ * With timezone=auto Open-Meteo returns times in the LOCATION's local time with
+ * no offset (for example "2026-11-29T14:00"). Parsing that as UTC made the
+ * staleness check wrong by the location's UTC offset: Delhi data looked like it
+ * was from the future (never stale) and New York data looked hours old (always
+ * stale). Convert to a real UTC instant before checking staleness.
+ */
+function localTimeToUtcIso(local: unknown, offsetSeconds: unknown): string | null {
+  if (typeof local !== "string" || !local) return null;
+  if (typeof offsetSeconds !== "number") return local;
+  const asIfUtc = Date.parse(`${local}Z`);
+  if (!Number.isFinite(asIfUtc)) return local;
+  return new Date(asIfUtc - offsetSeconds * 1000).toISOString();
+}
+
 export async function getOpenMeteoAQI(
   lat: number,
   lon: number,
@@ -68,7 +83,7 @@ export async function getOpenMeteoAQI(
     source: "open-meteo",
     measuredAt,
     fetchedAt,
-    stale: isStale(measuredAt),
+    stale: isStale(localTimeToUtcIso(measuredAt, data?.utc_offset_seconds)),
     locationName,
     lat,
     lon,

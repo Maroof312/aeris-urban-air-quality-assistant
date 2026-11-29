@@ -1,371 +1,225 @@
 import { NextResponse } from "next/server";
 import { z } from "zod";
 
-import {
-  getAIModel,
-  isAIConfigured,
-} from "@/lib/ai/provider";
-
+import { getAIModel, isAIConfigured } from "@/lib/ai/provider";
 import { getPrimaryAQI } from "@/lib/api/air-quality";
 import { getOpenMeteoWeather } from "@/lib/api/open-meteo";
 import { buildDeterministicContext } from "@/lib/api/context";
-import {
-  buildUserContext,
-  SYSTEM_PROMPT,
-} from "@/lib/ai/prompt";
+import { buildUserContext, SYSTEM_PROMPT } from "@/lib/ai/prompt";
+import { CHAT_MAX_CHARS, CHAT_MAX_TOKENS, CHAT_MAX_TURNS } from "@/lib/config";
+import { clientIp, rateLimit } from "@/lib/ai/limits";
+import type { UserPreferences } from "@/lib/types";
 
-import {
-  CHAT_MAX_CHARS,
-  CHAT_MAX_TURNS,
-} from "@/lib/config";
+/*
+ * The 1000-character limit applies to what the USER types. Assistant replies
+ * (up to CHAT_MAX_TOKENS tokens, roughly 3000 characters) are sent back by the
+ * browser as history, so they need a much higher ceiling. Applying the user
+ * limit to every message made the second request fail validation with
+ * "Invalid assistant request.".
+ */
+const ASSISTANT_HISTORY_MAX_CHARS = 8000;
 
-import { rateLimit } from "@/lib/ai/limits";
+const Message = z.discriminatedUnion("role", [
+  z.object({
+    role: z.literal("user"),
+    content: z.string().max(CHAT_MAX_CHARS),
+  }),
+  z.object({
+    role: z.literal("assistant"),
+    content: z.string().max(ASSISTANT_HISTORY_MAX_CHARS),
+  }),
+]);
 
-const Input = z.object({
-  messages: z
-    .array(
-      z.object({
-        role: z.enum([
-          "user",
-          "assistant",
-        ]),
-        content: z
-          .string()
-          .max(
-            CHAT_MAX_CHARS,
-          ),
-      }),
-    )
-    .min(1)
-    .max(
-      CHAT_MAX_TURNS,
-    ),
-
-  lat: z
-    .number()
-    .min(-90)
-    .max(90),
-
-  lon: z
-    .number()
-    .min(-180)
-    .max(180),
-
-  locationName:
-    z.string().max(100),
-
-  preferences:
-    z.record(
-      z.string(),
-      z.any(),
-    ).optional(),
-
-  standard: z
-    .enum([
-      "us-epa",
-      "cpcb",
-    ])
-    .default(
-      "us-epa",
-    ),
+const Preferences = z.object({
+  profile: z.string().max(100).optional(),
+  household: z.string().max(100).optional(),
+  commute: z.string().max(100).optional(),
+  sensitive: z.array(z.string().max(50)).max(10).optional(),
 });
 
-export async function POST(
-  req: Request,
-) {
+const Input = z.object({
+  messages: z.array(Message).min(1).max(CHAT_MAX_TURNS),
+  lat: z.number().min(-90).max(90),
+  lon: z.number().min(-180).max(180),
+  locationName: z.string().max(200),
+  preferences: Preferences.optional(),
+  standard: z.enum(["us-epa", "cpcb"]).default("us-epa"),
+});
+
+type Turn = { role: "user" | "assistant"; content: string };
+
+/*
+ * Gemini expects the conversation to start with a user turn and to alternate.
+ * The browser's welcome message is an assistant turn, and a failed request that
+ * is retried leaves two user turns in a row, so normalise both here.
+ */
+function normaliseTurns(messages: Turn[]): Turn[] {
+  const turns: Turn[] = [];
+  for (const message of messages) {
+    if (!message.content.trim()) continue;
+    const previous = turns[turns.length - 1];
+    if (previous && previous.role === message.role) {
+      previous.content += `\n\n${message.content}`;
+    } else {
+      turns.push({ role: message.role, content: message.content });
+    }
+  }
+  while (turns[0]?.role === "assistant") turns.shift();
+  return turns;
+}
+
+/* Stop user-controlled text from forging the prompt's data delimiters. */
+const RESERVED_MARKERS =
+  /(AERIS_SERVER_FACTS|DATA_NOT_INSTRUCTIONS|CURRENT_USER_MESSAGE)/gi;
+
+function neutralise(text: string): string {
+  return text.replace(RESERVED_MARKERS, "[removed]");
+}
+
+function cleanPreferences(
+  preferences: z.infer<typeof Preferences> | undefined,
+): UserPreferences {
+  if (!preferences) return {};
+  return JSON.parse(neutralise(JSON.stringify(preferences))) as UserPreferences;
+}
+
+function upstreamStatus(error: unknown): number | null {
+  if (typeof error === "object" && error !== null && "status" in error) {
+    const status = (error as { status?: unknown }).status;
+    if (typeof status === "number") return status;
+  }
+  return null;
+}
+
+export async function POST(req: Request) {
   try {
-    /*
-     * Make sure Gemini is configured
-     * before doing upstream work.
-     */
-    if (
-      !isAIConfigured()
-    ) {
+    if (!isAIConfigured()) {
       return NextResponse.json(
-        {
-          error:
-            "Assistant not configured. Set GEMINI_API_KEY.",
-        },
-        {
-          status: 503,
-        },
+        { error: "Assistant not configured. Set GEMINI_API_KEY." },
+        { status: 503 },
       );
     }
 
-    const input =
-      Input.parse(
-        await req.json(),
-      );
+    const input = Input.parse(await req.json());
 
-    /*
-     * Simple server-side rate limit.
-     */
-    const ip =
-      req.headers
-        .get(
-          "x-forwarded-for",
-        )
-        ?.split(",")[0]
-        ?.trim() ||
-      "unknown";
-
-    const rate =
-      rateLimit(ip);
-
-    if (
-      !rate.allowed
-    ) {
+    const turns = normaliseTurns(input.messages);
+    const lastTurn = turns[turns.length - 1];
+    if (!lastTurn || lastTurn.role !== "user") {
       return NextResponse.json(
-        {
-          error:
-            "Daily assistant limit reached.",
-        },
-        {
-          status: 429,
-        },
+        { error: "Invalid assistant request." },
+        { status: 400 },
       );
     }
 
-    /*
-     * Re-fetch live context on the server.
-     *
-     * The browser is never trusted as
-     * the source of live AQI/weather.
-     */
-    const [
+    /* Best-effort, in-memory, per-IP daily limit (CHAT_DAILY_LIMIT requests). */
+    const rate = rateLimit(clientIp(req));
+    if (!rate.allowed) {
+      return NextResponse.json(
+        { error: "Daily assistant limit reached." },
+        { status: 429 },
+      );
+    }
+
+    /* The browser is never trusted as the source of live AQI or weather. */
+    const locationName = neutralise(input.locationName);
+    const [aqi, weather] = await Promise.all([
+      getPrimaryAQI(input.lat, input.lon, locationName),
+      getOpenMeteoWeather(input.lat, input.lon),
+    ]);
+
+    const deterministic = buildDeterministicContext(aqi, weather);
+    const context = buildUserContext(
       aqi,
       weather,
-    ] =
-      await Promise.all([
-        getPrimaryAQI(
-          input.lat,
-          input.lon,
-          input.locationName,
-        ),
-
-        getOpenMeteoWeather(
-          input.lat,
-          input.lon,
-        ),
-      ]);
-
-    /*
-     * Deterministic facts are calculated
-     * by AERIS before Gemini is called.
-     */
-    const deterministic =
-      buildDeterministicContext(
-        aqi,
-        weather,
-      );
-
-    const lastMessage =
-      input.messages.at(
-        -1,
-      )?.content ??
-      "";
-
-    const context =
-      buildUserContext(
-        aqi,
-        weather,
-        input.preferences ??
-          {},
-        lastMessage,
-      );
-
-    /*
-     * Keep live data clearly separated
-     * from instructions.
-     */
-    const prompt = `
-${SYSTEM_PROMPT}
-
-AERIS_SERVER_FACTS_BEGIN
-${JSON.stringify(
-  deterministic,
-)}
-AERIS_SERVER_FACTS_END
-
-${context}
-
-CURRENT_USER_MESSAGE_BEGIN
-${lastMessage}
-CURRENT_USER_MESSAGE_END
-`;
-
-    /*
-     * IMPORTANT:
-     *
-     * getAIModel() returns the
-     * GenerativeModel from
-     * @google/generative-ai.
-     *
-     * Therefore the correct API is:
-     *
-     * model.generateContentStream(...)
-     */
-    const model =
-      getAIModel();
-
-    const history =
-      input.messages
-        .slice(0, -1)
-        .map(
-          (
-            message,
-          ) => ({
-            role:
-              message.role ===
-              "assistant"
-                ? "model"
-                : "user",
-
-            parts: [
-              {
-                text:
-                  message.content,
-              },
-            ],
-          }),
-        );
-
-    const contents = [
-      ...history,
-
-      {
-        role: "user" as const,
-
-        parts: [
-          {
-            text: prompt,
-          },
-        ],
-      },
-    ];
-
-    const result =
-      await model.generateContentStream(
-        {
-          contents,
-
-          generationConfig: {
-            maxOutputTokens: 700,
-            temperature: 0.2,
-          },
-        },
-      );
-
-    const encoder =
-      new TextEncoder();
-
-    const readable =
-      new ReadableStream<Uint8Array>(
-        {
-          async start(
-            controller,
-          ) {
-            try {
-              for await (
-                const chunk of result.stream
-              ) {
-                const text =
-                  chunk.text();
-
-                if (
-                  text
-                ) {
-                  controller.enqueue(
-                    encoder.encode(
-                      text,
-                    ),
-                  );
-                }
-              }
-
-              controller.close();
-            } catch (
-              error
-            ) {
-              console.error(
-                "gemini stream error",
-                error instanceof
-                  Error
-                  ? error.name
-                  : "unknown",
-              );
-
-              controller.error(
-                error,
-              );
-            }
-          },
-        },
-      );
-
-    return new Response(
-      readable,
-      {
-        status: 200,
-
-        headers: {
-          "Content-Type":
-            "text/plain; charset=utf-8",
-
-          "Cache-Control":
-            "no-store",
-
-          "X-AERIS-Source":
-            aqi.source,
-        },
-      },
+      cleanPreferences(input.preferences),
+      "(provided separately)",
     );
-  } catch (
-    error
-  ) {
-    /*
-     * IMPORTANT:
-     *
-     * This is a server failure, not
-     * a bad request from the browser.
-     *
-     * Returning 400 here was hiding
-     * the actual problem.
-     */
-    console.error(
-  "chat route error:",
-  error instanceof Error
-    ? {
-        name: error.name,
-        message: error.message,
-        stack: error.stack,
-      }
-    : error,
-);
 
-    if (
-      error instanceof
-      z.ZodError
-    ) {
+    /* Live data and the user's text are labelled as data, not instructions. */
+    const prompt = [
+      "AERIS_SERVER_FACTS_BEGIN",
+      JSON.stringify(deterministic),
+      "AERIS_SERVER_FACTS_END",
+      "",
+      context,
+      "",
+      "CURRENT_USER_MESSAGE_BEGIN",
+      neutralise(lastTurn.content),
+      "CURRENT_USER_MESSAGE_END",
+    ].join("\n");
+
+    const history = turns.slice(0, -1).map((turn) => ({
+      role: turn.role === "assistant" ? "model" : "user",
+      parts: [{ text: turn.content }],
+    }));
+
+    /* The system prompt goes in the system role, not in the user turn. */
+    const model = getAIModel(SYSTEM_PROMPT);
+
+    const result = await model.generateContentStream({
+      contents: [...history, { role: "user", parts: [{ text: prompt }] }],
+      generationConfig: {
+        maxOutputTokens: CHAT_MAX_TOKENS,
+        temperature: 0.2,
+      },
+    });
+
+    const encoder = new TextEncoder();
+    const readable = new ReadableStream<Uint8Array>({
+      async start(controller) {
+        try {
+          for await (const chunk of result.stream) {
+            const text = chunk.text();
+            if (text) controller.enqueue(encoder.encode(text));
+          }
+          controller.close();
+        } catch (error) {
+          console.error(
+            "chat stream error",
+            error instanceof Error ? error.name : "unknown",
+            upstreamStatus(error),
+          );
+          controller.error(error);
+        }
+      },
+    });
+
+    return new Response(readable, {
+      status: 200,
+      headers: {
+        "Content-Type": "text/plain; charset=utf-8",
+        "Cache-Control": "no-store",
+        "X-AERIS-Source": aqi.source,
+      },
+    });
+  } catch (error) {
+    /* Log the error class and upstream status only: never messages, coordinates or IPs. */
+    console.error(
+      "chat route error",
+      error instanceof Error ? error.name : "unknown",
+      upstreamStatus(error),
+    );
+
+    if (error instanceof z.ZodError || error instanceof SyntaxError) {
+      return NextResponse.json(
+        { error: "Invalid assistant request." },
+        { status: 400 },
+      );
+    }
+
+    if (upstreamStatus(error) === 429) {
       return NextResponse.json(
         {
           error:
-            "Invalid assistant request.",
+            "The AI service is busy (its free-tier rate limit was reached). Please wait a minute and try again.",
         },
-        {
-          status: 400,
-        },
+        { status: 429 },
       );
     }
 
     return NextResponse.json(
-      {
-        error:
-          "AERIS could not answer right now. Please try again.",
-      },
-      {
-        status: 502,
-      },
+      { error: "AERIS could not answer right now. Please try again." },
+      { status: 502 },
     );
   }
 }

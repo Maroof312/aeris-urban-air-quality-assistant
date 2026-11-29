@@ -1,13 +1,63 @@
+# dependencies
 node_modules/
+
+# Next.js and build output
 .next/
 out/
 build/
-coverage/
+dist/
 *.tsbuildinfo
+
+# tests
+coverage/
+
+# deployment
+.vercel/
+
+# secrets and env files (only .env.example may be committed)
 .env*
 !.env.example
-.vscode/
-.DS_Store
-Thumbs.db
+*.pem
+*.key
+*.p12
+*.pfx
+
+# logs and caches
 *.log
 npm-debug.log*
+.eslintcache
+.cache/
+
+# editors, OS, AI tooling
+.vscode/
+.idea/
+.DS_Store
+Thumbs.db
+desktop.ini
+.claude/
+
+# hackathon rule: no images, video, fonts, datasets or archives in the repo
+*.png
+*.jpg
+*.jpeg
+*.gif
+*.webp
+*.avif
+*.bmp
+*.ico
+*.mp4
+*.mov
+*.webm
+*.woff
+*.woff2
+*.ttf
+*.otf
+*.eot
+*.csv
+*.xlsx
+*.sqlite
+*.db
+*.zip
+*.gz
+*.tar
+*.pdf
