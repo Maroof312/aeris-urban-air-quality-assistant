@@ -10,6 +10,7 @@ export type Station = {
   aqi: number;
   category: string;
   measuredAt: string;
+  stale: boolean;
 };
 
 const PAGE_SIZE = 25;
@@ -17,7 +18,10 @@ const PAGE_SIZE = 25;
 /** Keyboard and screen-reader alternative to the map markers. */
 export function StationList({ stations }: { stations: Station[] }) {
   const [shown, setShown] = useState(PAGE_SIZE);
-  const sorted = [...stations].sort((a, b) => b.aqi - a.aqi);
+  /* Current readings first, so old values never top the table. */
+  const sorted = [...stations].sort(
+    (a, b) => Number(a.stale) - Number(b.stale) || b.aqi - a.aqi,
+  );
 
   return (
     <details className="mt-3">
@@ -32,7 +36,8 @@ export function StationList({ stations }: { stations: Station[] }) {
       >
         <table className="w-full text-sm text-left">
           <caption className="text-left muted p-2">
-            Highest estimated AQI first. AQI is estimated by AERIS from PM2.5.
+            Current readings first, highest first. AQI is estimated by AERIS
+            from one PM2.5 reading. Readings over 3 hours old are marked stale.
           </caption>
           <thead>
             <tr>
@@ -60,6 +65,7 @@ export function StationList({ stations }: { stations: Station[] }) {
                 <td className="p-2">{station.pm25}</td>
                 <td className="p-2">
                   {new Date(station.measuredAt).toLocaleString()}
+                  {station.stale && " (stale)"}
                 </td>
               </tr>
             ))}

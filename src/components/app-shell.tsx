@@ -11,7 +11,7 @@ import {
   Moon,
   Sun,
 } from "lucide-react";
-import { useState } from "react";
+import { useSyncExternalStore } from "react";
 import { AssistantFab } from "./assistant-fab";
 import { LocationProvider } from "./location-context";
 const nav = [
@@ -22,12 +22,18 @@ const nav = [
   ["/impact", "My Impact", Leaf],
   ["/about", "About AERIS", Info],
 ] as const;
+function subscribeTheme(onChange: () => void) {
+  const observer = new MutationObserver(onChange);
+  observer.observe(document.documentElement, { attributeFilter: ["class"] });
+  return () => observer.disconnect();
+}
+const isLightTheme = () => document.documentElement.classList.contains("light");
+
 export function AppShell({ children }: { children: React.ReactNode }) {
   const path = usePathname();
-  const [light, setLight] = useState(false);
+  const light = useSyncExternalStore(subscribeTheme, isLightTheme, () => false);
   function toggle() {
     const next = !light;
-    setLight(next);
     document.documentElement.classList.toggle("light", next);
     try {
       localStorage.setItem("aeris-theme", next ? "light" : "dark");

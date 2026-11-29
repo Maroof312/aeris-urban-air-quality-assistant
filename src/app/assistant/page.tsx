@@ -1,8 +1,11 @@
 "use client";
 import { useState } from "react";
-import { Send, Copy, RotateCcw } from "lucide-react";
+import { Send, Copy } from "lucide-react";
+import { useAppLocation } from "@/components/location-context";
 
 export default function AssistantPage() {
+  const { location } = useAppLocation();
+  const [error, setError] = useState("");
   const [messages, setMessages] = useState<
     { role: "user" | "assistant"; content: string }[]
   >([
@@ -15,9 +18,10 @@ export default function AssistantPage() {
   const [text, setText] = useState("");
   const [busy, setBusy] = useState(false);
   async function send() {
-    if (!text.trim() || busy) return;
+    if (!text.trim() || busy || !location) return;
     const user = text.trim();
     setText("");
+    setError("");
     const next = [...messages, { role: "user" as const, content: user }];
     setMessages(next);
     setBusy(true);
@@ -27,9 +31,9 @@ export default function AssistantPage() {
         headers: { "content-type": "application/json" },
         body: JSON.stringify({
           messages: next.slice(-10),
-          lat: 28.6139,
-          lon: 77.209,
-          locationName: "Delhi",
+          lat: location.lat,
+          lon: location.lon,
+          locationName: location.name,
           preferences: {},
           standard: "us-epa",
         }),
@@ -49,13 +53,10 @@ export default function AssistantPage() {
         setMessages([...next, { role: "assistant", content: out }]);
       }
     } catch (e) {
-      setMessages([
-        ...next,
-        {
-          role: "assistant",
-          content: e instanceof Error ? e.message : "Assistant unavailable",
-        },
-      ]);
+      setError(e instanceof Error ? e.message : "Assistant unavailable");
+      /* Put the question back so it can be sent again. */
+      setMessages(messages);
+      setText(user);
     } finally {
       setBusy(false);
     }
@@ -69,7 +70,9 @@ export default function AssistantPage() {
               <div className="label">AI Assistant</div>
               <h1 className="text-2xl font-bold mt-1">Ask AERIS</h1>
             </div>
-            <div className="pill">Delhi · US AQI · live context on server</div>
+            <div className="pill">
+              {location?.name} · US AQI · live context on server
+            </div>
           </div>
           <div
             role="log"
@@ -109,6 +112,11 @@ export default function AssistantPage() {
               </div>
             ))}
           </div>
+          {error && (
+            <div className="assistant-error" role="alert">
+              {error}
+            </div>
+          )}
           <div className="mt-4 flex gap-2">
             <textarea
               aria-label="Message to AERIS"

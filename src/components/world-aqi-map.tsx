@@ -8,6 +8,9 @@ import "leaflet/dist/leaflet.css";
 
 import { StationList, type Station } from "./station-list";
 
+/* Old readings are grey so they do not read as current conditions. */
+const STALE_COLOR = "#6b7280";
+
 function markerColor(category: string) {
   switch (category) {
     case "Good":
@@ -114,8 +117,12 @@ export function WorldAQIMap() {
               center={[marker.lat, marker.lon]}
               radius={7}
               pathOptions={{
-                color: markerColor(marker.category),
-                fillColor: markerColor(marker.category),
+                color: marker.stale
+                  ? STALE_COLOR
+                  : markerColor(marker.category),
+                fillColor: marker.stale
+                  ? STALE_COLOR
+                  : markerColor(marker.category),
                 fillOpacity: 0.75,
                 weight: 1,
               }}
@@ -130,6 +137,10 @@ export function WorldAQIMap() {
 
                   <div>{new Date(marker.measuredAt).toLocaleString()}</div>
 
+                  {marker.stale && (
+                    <div>Stale: this reading is over 3 hours old.</div>
+                  )}
+
                   <small>
                     OpenAQ station · US EPA AQI estimated from PM2.5
                   </small>
@@ -140,6 +151,7 @@ export function WorldAQIMap() {
         </MapContainer>
 
         <div className="map-legend">
+          <span>Grey: older than 3 hours</span>
           <span>
             <i className="legend-dot good" />
             Good

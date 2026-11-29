@@ -15,47 +15,59 @@ import { WorldAQIMap } from "@/components/world-aqi-map";
 
 import type { NormalizedAQI } from "@/lib/types";
 
-export default function ExplorePage() {
-  const [places, setPlaces] = useState<LocationOption[]>([]);
+type Comparison = {
+  place: LocationOption;
+  data: NormalizedAQI | null;
+  loading: boolean;
+};
 
-  const [data, setData] = useState<(NormalizedAQI | null)[]>([]);
+const MAX_PLACES = 3;
+
+export default function ExplorePage() {
+  const [entries, setEntries] = useState<Comparison[]>([]);
+
+  function finish(id: number, data: NormalizedAQI | null) {
+    setEntries((current) =>
+      current.map((entry) =>
+        entry.place.id === id ? { ...entry, data, loading: false } : entry,
+      ),
+    );
+  }
+
+  function remove(id: number) {
+    setEntries((current) => current.filter((entry) => entry.place.id !== id));
+  }
 
   async function addLocation(location: LocationOption) {
-    if (places.some((place) => place.id === location.id)) {
+    if (
+      entries.length >= MAX_PLACES ||
+      entries.some((entry) => entry.place.id === location.id)
+    ) {
       return;
     }
 
-    if (places.length >= 3) {
-      return;
-    }
-
-    setPlaces((current) => [...current, location]);
+    setEntries((current) => [
+      ...current,
+      { place: location, data: null, loading: true },
+    ]);
 
     try {
-      const response = await fetch(
-        `/api/air-quality?lat=${location.latitude}&lon=${location.longitude}&locationName=${encodeURIComponent(location.name)}`,
-      );
-
+      const query = new URLSearchParams({
+        lat: String(location.latitude),
+        lon: String(location.longitude),
+        locationName: location.name,
+      });
+      const response = await fetch(`/api/air-quality?${query}`);
       if (!response.ok) {
         throw new Error(`Air-quality API returned ${response.status}`);
       }
-
-      const contentType = response.headers.get("content-type") ?? "";
-
-      if (!contentType.includes("application/json")) {
-        throw new Error("Air-quality API returned a non-JSON response");
-      }
-
-      const result = await response.json();
-
-      setData((current) => [...current, result]);
+      finish(location.id, await response.json());
     } catch (error) {
       console.error(
         "Explore AQI request failed:",
         error instanceof Error ? error.message : "unknown error",
       );
-
-      setData((current) => [...current, null]);
+      finish(location.id, null);
     }
   }
 
@@ -105,30 +117,50 @@ export default function ExplorePage() {
         </div>
       </section>
 
-      <div className="grid md:grid-cols-3 gap-3 mt-4">
-        {data.map((item, index) => (
-          <div className="card p-4" key={places[index]?.id ?? index}>
-            <div className="font-semibold">{places[index]?.name}</div>
+      {entries.length >= MAX_PLACES && (
+        <p className="muted mt-3" role="status">
+          Remove a place to compare another.
+        </p>
+      )}
 
-            <div className="text-4xl font-bold value mt-2">
-              {item?.value ?? "—"}
-            </div>
+      <div className="grid md:grid-cols-3 gap-3 mt-4" aria-live="polite">
+        {entries.map(({ place, data, loading }) => (
+          <div className="card p-4" key={place.id}>
+            <div className="font-semibold">{place.name}</div>
 
-            <div className="pill mt-2">{item?.category ?? "Not reported"}</div>
-
-            <div className="text-xs muted mt-2">
-              {item?.source === "open-meteo"
-                ? "Open-Meteo model"
-                : "WAQI station"}
-              {" · "}
-              {item?.stale ? "Stale" : "Freshness checked"}
-            </div>
-
-            {item && (
-              <div className="mt-3">
-                <Pollutants data={item.pollutants} />
-              </div>
+            {loading ? (
+              <p className="muted mt-2">Loading…</p>
+            ) : !data ? (
+              <p className="muted mt-2">Air quality data unavailable.</p>
+            ) : (
+              <>
+                <div className="text-4xl font-bold value mt-2">
+                  {data.value ?? "—"}
+                </div>
+                <div className="pill mt-2">
+                  {data.category ?? "Not reported"}
+                </div>
+                <div className="text-xs muted mt-2">
+                  {data.source === "open-meteo"
+                    ? "Open-Meteo model"
+                    : "WAQI station"}
+                  {" · "}
+                  {data.stale ? "Stale" : "Freshness checked"}
+                </div>
+                <div className="mt-3">
+                  <Pollutants data={data.pollutants} />
+                </div>
+              </>
             )}
+
+            <button
+              type="button"
+              className="btn mt-3"
+              onClick={() => remove(place.id)}
+              aria-label={`Remove ${place.name}`}
+            >
+              Remove
+            </button>
           </div>
         ))}
       </div>

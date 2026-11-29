@@ -24,7 +24,8 @@ Stale data (older than 3 hours) is flagged and never used for "good time to go o
 
 - **Dashboard:** AQI value, category, standard, source and timestamp, pollutant cards, weather, trend.
 - **Assistant:** a floating chat available on every page, streamed from `/api/chat`.
-- **Daily Planner** and **Indoor Air:** structured plans from `/api/plan`.
+- **Daily Planner:** routine or indoor plans from `/api/plan` for your current location, using the household and commute you choose.
+- **Indoor Air:** fixed indoor air-quality guidance.
 - **Explore:** search other locations and a station map.
 - **My Impact:** a self-reported log of daily actions, saved only in the browser. It shows counts, not estimated savings.
 - **About:** methodology, sources and limitations.
@@ -33,7 +34,7 @@ Stale data (older than 3 hours) is flagged and never used for "good time to go o
 
 - **Open-Meteo Air Quality and Weather:** modelled estimates (CAMS), not station measurements. Its US AQI is used as supplied and is not recomputed. Attribution: "Weather and air data by Open-Meteo.com (CC BY 4.0)".
 - **WAQI (optional, `WAQI_API_TOKEN`):** measured data from the nearest station. Attribution: "Air quality data by the World Air Quality Index Project (waqi.info)". Without a token AERIS uses Open-Meteo only.
-- **OpenAQ (optional, `OPENAQ_API_KEY`):** PM2.5 station readings for the Explore map. AERIS converts them to an estimated US EPA AQI for display.
+- **OpenAQ (optional, `OPENAQ_API_KEY`):** PM2.5 station readings for the Explore map. AERIS converts each latest reading to an estimated US EPA AQI for display (not an official AQI). Readings over 3 hours old are shown in grey and marked stale.
 - **Map tiles:** OpenStreetMap contributors.
 
 ## AQI methodology

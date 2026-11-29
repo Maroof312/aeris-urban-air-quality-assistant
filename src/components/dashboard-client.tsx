@@ -1,6 +1,6 @@
 "use client";
 
-import { useCallback, useEffect, useMemo, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 
 import {
   AlertTriangle,
@@ -22,8 +22,8 @@ import {
 
 import { AqiGauge } from "./aqi-gauge";
 import { Pollutants } from "./pollutants";
-import { LocationSearch } from "./location-search";
-import { useAppLocation } from "./location-context";
+import { LocationSearch, type LocationOption } from "./location-search";
+import { useAppLocation, type AppLocation } from "./location-context";
 
 import type { AQIStandard, NormalizedAQI, WeatherData } from "@/lib/types";
 
@@ -34,7 +34,12 @@ type DashboardAQI = NormalizedAQI & {
 };
 
 export function DashboardClient() {
-  const { location } = useAppLocation();
+  const { location: currentLocation } = useAppLocation();
+
+  /* A searched city stays selected across refreshes and standard changes. */
+  const [selected, setSelected] = useState<AppLocation | null>(null);
+  const location = selected ?? currentLocation;
+  const latestRequest = useRef(0);
 
   const [standard, setStandard] = useState<AQIStandard>("us-epa");
 
@@ -46,73 +51,67 @@ export function DashboardClient() {
 
   const [loading, setLoading] = useState(true);
 
-  const load = useCallback(
-    async (loc = location, std = standard) => {
-      /*
-       * Browser geolocation is required
-       * for the primary Dashboard flow.
-       *
-       * Do not silently fall back to
-       * Delhi or another default location.
-       */
-      if (!loc) {
-        setError(
-          "Your current location is required to load live air-quality data.",
-        );
+  const load = useCallback(async () => {
+    /*
+     * Browser geolocation is required for the primary Dashboard flow. Do not
+     * silently fall back to Delhi or another default location.
+     */
+    if (!location) {
+      setError(
+        "Your current location is required to load live air-quality data.",
+      );
+      setLoading(false);
+      return;
+    }
 
-        setLoading(false);
+    const request = ++latestRequest.current;
+    /* Clear first: never show one place's readings under another's name. */
+    setAqi(null);
+    setWeather(null);
+    setError("");
+    setLoading(true);
 
-        return;
+    try {
+      const qs = new URLSearchParams({
+        lat: String(location.lat),
+        lon: String(location.lon),
+        locationName: location.name,
+        standard,
+      });
+
+      const [weatherResponse, airResponse] = await Promise.all([
+        fetch(`/api/weather?lat=${location.lat}&lon=${location.lon}`),
+        fetch(`/api/air-quality?${qs.toString()}`),
+      ]);
+
+      const [weatherData, airData] = await Promise.all([
+        weatherResponse.json(),
+        airResponse.json(),
+      ]);
+
+      /* A newer location or standard was chosen while this was loading. */
+      if (request !== latestRequest.current) return;
+
+      if (!airResponse.ok) {
+        throw new Error(airData?.error || "Air quality data unavailable");
+      }
+      if (!weatherResponse.ok) {
+        throw new Error(weatherData?.error || "Weather data unavailable");
       }
 
-      setError("");
-      setLoading(true);
-
-      try {
-        const qs = new URLSearchParams({
-          lat: String(loc.lat),
-
-          lon: String(loc.lon),
-
-          locationName: loc.name,
-
-          standard: std,
-        });
-
-        const [weatherResponse, airResponse] = await Promise.all([
-          fetch(`/api/weather?lat=${loc.lat}&lon=${loc.lon}`),
-
-          fetch(`/api/air-quality?${qs.toString()}`),
-        ]);
-
-        const [weatherData, airData] = await Promise.all([
-          weatherResponse.json(),
-          airResponse.json(),
-        ]);
-
-        if (!airResponse.ok || !airData || airData.value === null) {
-          throw new Error(airData?.error || "Air quality data unavailable");
-        }
-
-        if (!weatherResponse.ok) {
-          throw new Error(weatherData?.error || "Weather data unavailable");
-        }
-
-        setAqi(airData);
-
-        setWeather(weatherData);
-      } catch (error) {
-        setError(
-          error instanceof Error
-            ? error.message
-            : "Unable to load air quality data",
-        );
-      } finally {
-        setLoading(false);
-      }
-    },
-    [location, standard],
-  );
+      setAqi(airData);
+      setWeather(weatherData);
+    } catch (error) {
+      if (request !== latestRequest.current) return;
+      setError(
+        error instanceof Error
+          ? error.message
+          : "Unable to load air quality data",
+      );
+    } finally {
+      if (request === latestRequest.current) setLoading(false);
+    }
+  }, [location, standard]);
 
   useEffect(() => {
     const timer = window.setTimeout(() => {
@@ -125,6 +124,10 @@ export function DashboardClient() {
   const action = useMemo(() => {
     if (!aqi) {
       return "";
+    }
+
+    if (aqi.value === null) {
+      return aqi.note ?? "No AQI value is available for this location.";
     }
 
     if (aqi.stale) {
@@ -155,20 +158,12 @@ export function DashboardClient() {
     return "Air quality is currently in a lower-risk range on the selected AQI standard.";
   }, [aqi]);
 
-  function chooseLocation(selected: {
-    name: string;
-    latitude: number;
-    longitude: number;
-  }) {
-    const next = {
-      name: selected.name,
-
-      lat: selected.latitude,
-
-      lon: selected.longitude,
-    };
-
-    void load(next, standard);
+  function chooseLocation(choice: LocationOption) {
+    setSelected({
+      name: choice.name,
+      lat: choice.latitude,
+      lon: choice.longitude,
+    });
   }
 
   /*
@@ -202,7 +197,9 @@ export function DashboardClient() {
     <div className="content dashboard-content">
       <section className="dashboard-heading">
         <div>
-          <div className="label">YOUR CURRENT LOCATION</div>
+          <div className="label">
+            {selected ? "SELECTED LOCATION" : "YOUR CURRENT LOCATION"}
+          </div>
 
           <div className="location-title">
             <MapPin size={19} />
@@ -211,8 +208,20 @@ export function DashboardClient() {
           </div>
 
           <p className="muted">
-            Live AQI context for your current browser location.
+            Live AQI context for{" "}
+            {selected
+              ? "the place you picked."
+              : "your current browser location."}
           </p>
+          {selected && (
+            <button
+              type="button"
+              className="btn mt-2"
+              onClick={() => setSelected(null)}
+            >
+              Use my current location
+            </button>
+          )}
         </div>
 
         <div className="dashboard-controls">
