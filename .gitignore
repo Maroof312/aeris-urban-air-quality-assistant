@@ -1,78 +1,13 @@
-# dependencies
 node_modules/
-.pnp
-.pnp.*
-.yarn/
-
-# build output and caches
 .next/
 out/
 build/
-dist/
-.turbo/
-.cache/
-.vercel/
 coverage/
 *.tsbuildinfo
-next-env.d.ts
-
-# secrets (only .env.example is allowed)
-.env
-.env.*
+.env*
 !.env.example
-*.pem
-*.key
-*.pfx
-*.p12
-
-# logs
-*.log
-npm-debug.log*
-yarn-debug.log*
-yarn-error.log*
-pnpm-debug.log*
-
-# OS and editor
+.vscode/
 .DS_Store
 Thumbs.db
-desktop.ini
-.idea/
-*.swp
-.vscode/*
-!.vscode/settings.json
-
-# assets we never commit (use CSS, inline SVG, Lucide, next/font)
-*.png
-*.jpg
-*.jpeg
-*.gif
-*.webp
-*.avif
-*.bmp
-*.ico
-*.mp4
-*.webm
-*.mov
-*.mp3
-*.wav
-*.woff
-*.woff2
-*.ttf
-*.otf
-*.eot
-
-# datasets and archives
-*.csv
-*.tsv
-*.parquet
-*.sqlite
-*.db
-*.zip
-*.tar
-*.tar.gz
-*.7z
-
-# screenshots and local scratch
-screenshots/
-scratch/
-tmp/
+*.log
+npm-debug.log*
